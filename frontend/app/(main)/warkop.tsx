@@ -34,7 +34,7 @@ import axios from 'axios';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { socketService } from '../../src/utils/socket';
 import { getValidAccessToken } from '../../src/utils/session';
-import { payWithPi } from '../../src/utils/piSdk';
+import { payWithPi, detectPiBrowserAsync } from '../../src/utils/piSdk';
 import * as SecureStore from '../../src/utils/storage';
 import { getMimeType } from '../../src/utils/fileHelpers';
 import { AmbientPlayer } from '../../src/components/AmbientPlayer';
@@ -1829,8 +1829,14 @@ export default function BambupediaRoom() {
             {Platform.OS === 'web' && (
               <TouchableOpacity
                 style={[styles.quickChipBtn, { backgroundColor: 'rgba(168, 85, 247, 0.22)', borderColor: '#A855F7' }]}
-                onPress={() => {
+                onPress={async () => {
                   setPiStatus('');
+                  const inPi = await detectPiBrowserAsync();
+                  if (!inPi) {
+                    setPiStatus(
+                      'Pembayaran Pi memerlukan Pi Browser. Buka https://ngopi.top di Pi Browser untuk transaksi Pi, atau gunakan Poin Ngopi di aplikasi ini.'
+                    );
+                  }
                   setPiModalVisible(true);
                 }}
                 accessibilityLabel="Bayar atau Top-up dengan Pi Network"

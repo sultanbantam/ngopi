@@ -21,27 +21,35 @@ interface PiSdkInstance {
 
 const PI_SANDBOX = process.env.EXPO_PUBLIC_PI_SANDBOX !== 'false'; // Staging (Testnet / Sandbox) by default
 let piInitPromise: Promise<void> | null = null;
+let piBrowserVerified: boolean | null = null;
+
+export function isAndroidPlayWebView(): boolean {
+  if (Platform.OS !== 'web') return true;
+  if (typeof window === 'undefined') return false;
+  return Boolean((window as any).ReactNativeWebView);
+}
 
 /**
- * Detects whether the app is running inside Pi Browser or Pi Sandbox.
- * Always returns false on native Android/iOS (Play Store builds).
+ * Synchronous check for Pi Browser / Pi Sandbox indicators (User-Agent or minepi.com referrer).
+ * Does NOT rely on window.Pi after dynamic pi-sdk.js injection so Chrome/Android WebView
+ * never falsely trigger Pi-only mode on SPA navigation.
  */
 export function isRunningInPiBrowser(): boolean {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+  if (isAndroidPlayWebView() || typeof window === 'undefined') {
     return false;
   }
-  const win = window as any;
+  if (piBrowserVerified !== null) {
+    return piBrowserVerified;
+  }
   const ua = String(window.navigator?.userAgent || '').toLowerCase();
   const ref = String(typeof document !== 'undefined' ? document.referrer || '' : '').toLowerCase();
   const ancestor = String(window.location?.ancestorOrigins?.[0] || '').toLowerCase();
 
-  const hasPiUaOrSandbox =
+  return (
     ua.includes('pibrowser') ||
     ref.includes('minepi.com') ||
-    ancestor.includes('minepi.com');
-
-  const hasGlobalPi = typeof win.Pi !== 'undefined' && win.Pi !== null;
-  return hasPiUaOrSandbox || hasGlobalPi;
+    ancestor.includes('minepi.com')
+  );
 }
 
 /**
@@ -51,15 +59,25 @@ export function isRunningInPiBrowser(): boolean {
  * while Pi Browser / Pi Sandbox resolves true.
  */
 export async function detectPiBrowserAsync(): Promise<boolean> {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+  if (isAndroidPlayWebView() || typeof window === 'undefined') {
+    piBrowserVerified = false;
     return false;
   }
-  if (isRunningInPiBrowser()) {
+  if (piBrowserVerified !== null) {
+    return piBrowserVerified;
+  }
+
+  const ua = String(window.navigator?.userAgent || '').toLowerCase();
+  const ref = String(typeof document !== 'undefined' ? document.referrer || '' : '').toLowerCase();
+  const ancestor = String(window.location?.ancestorOrigins?.[0] || '').toLowerCase();
+  if (ua.includes('pibrowser') || ref.includes('minepi.com') || ancestor.includes('minepi.com')) {
     try {
       await ensurePiSdk();
     } catch {}
+    piBrowserVerified = true;
     return true;
   }
+
   try {
     const pi = (await ensurePiSdk()) as any;
     if (typeof pi.nativeFeaturesList === 'function') {
@@ -68,12 +86,14 @@ export async function detectPiBrowserAsync(): Promise<boolean> {
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 900)),
       ]);
       if (Array.isArray(features)) {
+        piBrowserVerified = true;
         return true;
       }
     }
   } catch {
     // Not in Pi Browser
   }
+  piBrowserVerified = false;
   return false;
 }
 
@@ -123,9 +143,22 @@ const handleIncompletePayment = async (payment: any) => {
   }
 };
 
+export const PI_BROWSER_REQUIRED_ERROR = 'PI_BROWSER_REQUIRED';
+
 export async function authenticateWithPi() {
+  const inPi = await detectPiBrowserAsync();
+  if (!inPi) {
+    throw new Error(
+      'Fitur Pi Network hanya dapat berjalan di dalam Pi Browser. Silakan buka https://ngopi.top melalui Pi Browser, atau gunakan login Ngopi biasa.'
+    );
+  }
   const Pi = await ensurePiSdk();
-  const authResult = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
+  const authResult = await Promise.race([
+    Pi.authenticate(['username', 'payments'], handleIncompletePayment),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Autentikasi Pi timeout. Pastikan Anda membuka ngopi.top di Pi Browser.')), 15000)
+    ),
+  ]);
   return authResult;
 }
 
@@ -136,11 +169,24 @@ export async function payWithPi(params: {
   onStatus?: (status: string) => void;
 }): Promise<{ paymentId: string; txid: string; newBalance?: number; pointsCredited?: number }> {
   const { amount, memo, metadata, onStatus } = params;
+  onStatus?.('Memeriksa lingkungan Pi Browser...');
+  const inPi = await detectPiBrowserAsync();
+  if (!inPi) {
+    throw new Error(
+      'Pembayaran Pi hanya dapat diproses di dalam Pi Browser. Buka https://ngopi.top di Pi Browser untuk melanjutkan.'
+    );
+  }
+
   onStatus?.('Menghubungkan ke Pi Network...');
   const Pi = await ensurePiSdk();
 
   onStatus?.('Meminta otorisasi Pi Wallet...');
-  await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
+  await Promise.race([
+    Pi.authenticate(['username', 'payments'], handleIncompletePayment),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Otorisasi Pi Wallet timeout. Pastikan dibuka di Pi Browser.')), 15000)
+    ),
+  ]);
 
   return new Promise((resolve, reject) => {
     onStatus?.('Membuat transaksi Pi...');

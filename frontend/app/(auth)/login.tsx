@@ -34,6 +34,8 @@ export default function LoginScreen() {
   const [hasRecoveryPin, setHasRecoveryPin] = useState(false);
   const [forgotWhatsappUrl, setForgotWhatsappUrl] = useState('');
   const [piLoading, setPiLoading] = useState(false);
+  const [piInfoVisible, setPiInfoVisible] = useState(false);
+  const [piLinkCopied, setPiLinkCopied] = useState(false);
   const [isPiBrowser, setIsPiBrowser] = useState<boolean>(() => isRunningInPiBrowser());
   const params = useLocalSearchParams();
 
@@ -377,14 +379,16 @@ export default function LoginScreen() {
                     marginTop: 10,
                     backgroundColor: '#261C15',
                     borderWidth: 1,
-                    borderColor: '#4A3728',
-                    opacity: 0.65,
+                    borderColor: '#7E22CE',
                   },
                 ]}
-                disabled={true}
+                onPress={() => {
+                  setPiLinkCopied(false);
+                  setPiInfoVisible(true);
+                }}
               >
-                <Text style={[styles.buttonText, { color: coffee.muted, fontSize: 13 }]}>
-                  π {t('Sign in with Pi Network (Hanya tersedia di Pi Browser)', 'Sign in with Pi Network (Pi Browser only)')}
+                <Text style={[styles.buttonText, { color: '#E9D5FF', fontSize: 13 }]}>
+                  π {t('Masuk dengan Pi Network (Info Pi Browser)', 'Sign in with Pi Network (Pi Browser Info)')}
                 </Text>
               </TouchableOpacity>
             )}
@@ -502,6 +506,54 @@ export default function LoginScreen() {
                     {forgotStep === 'request' ? t('Kirim Kode / Cek', 'Send Code / Next') : t('Reset Sandi', 'Reset Password')}
                   </Text>
                 )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={piInfoVisible} transparent animationType="fade" onRequestClose={() => setPiInfoVisible(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <View style={[styles.card, { maxWidth: 420, width: '100%', borderWidth: 1, borderColor: '#7E22CE' }]}>
+            <Text style={{ color: '#FDE047', fontSize: 17, fontWeight: '800', marginBottom: 8 }}>
+              π {t('Autentikasi Pi Network', 'Pi Network Authentication')}
+            </Text>
+            <Text style={{ color: coffee.secondary, fontSize: 13, lineHeight: 19, marginBottom: 14 }}>
+              {t(
+                'Login dengan akun Pi Network memerlukan SDK resmi di dalam aplikasi Pi Browser. Saat ini Anda mengakses Ngopi dari browser biasa / aplikasi Android.\n\nAnda tetap dapat masuk atau mendaftar dengan akun Ngopi biasa di halaman ini, atau buka https://ngopi.top di Pi Browser untuk menggunakan fitur Pi.',
+                'Signing in with Pi Network requires the official Pi SDK inside Pi Browser. You are currently using a standard browser or the Android app.\n\nYou can continue using normal Ngopi login/registration right here, or open https://ngopi.top in Pi Browser to use Pi features.'
+              )}
+            </Text>
+            {piLinkCopied ? (
+              <Text style={{ color: '#4ADE80', fontSize: 12, fontWeight: '700', marginBottom: 10 }}>
+                ✓ {t('Tautan https://ngopi.top berhasil disalin!', 'Copied https://ngopi.top to clipboard!')}
+              </Text>
+            ) : null}
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                style={[styles.button, { flex: 1, backgroundColor: '#3B1E54', borderWidth: 1, borderColor: '#A855F7' }]}
+                onPress={async () => {
+                  try {
+                    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                      await navigator.clipboard.writeText('https://ngopi.top');
+                    }
+                    setPiLinkCopied(true);
+                  } catch {
+                    setPiLinkCopied(true);
+                  }
+                }}
+              >
+                <Text style={[styles.buttonText, { color: '#FDE047', fontSize: 12 }]}>
+                  {t('Salin Link Pi Browser', 'Copy Pi Browser Link')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.button, { flex: 1 }]}
+                onPress={() => setPiInfoVisible(false)}
+              >
+                <Text style={[styles.buttonText, { fontSize: 12 }]}>
+                  {t('Pakai Login Ngopi', 'Use Ngopi Login')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
