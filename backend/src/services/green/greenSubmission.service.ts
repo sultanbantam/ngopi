@@ -249,11 +249,13 @@ export async function verifyGreenSubmission(
           });
           await tx.pointsTransaction.create({
             data: {
+              account_id: account.id,
               user_id: submission.user_id,
               tx_type: 'reversal',
               activity_code: `green_reverse_${submission.activity_type_code}`,
               amount: -pointsToReverse,
               balance_after: nextBalance,
+              reference_code: `GRN-REV-${submission.id}`,
               idempotency_key: `green_reverse_${submission.id}`,
               description: `Reversal NGOPI GREEN: ${params.reason.trim()}`,
               metadata: { submissionId: submission.id, reviewerUserId: params.reviewerUserId },

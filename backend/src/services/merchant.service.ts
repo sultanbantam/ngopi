@@ -11,6 +11,7 @@ import {
 } from '../models/merchant.types';
 import { prisma } from '../utils/prisma';
 import { PointsManager } from '../utils/pointsManager';
+import { centralPointsService } from './centralPoints.service';
 
 const DATA_FILE = path.join(__dirname, '../../uploads/merchants_data.json');
 
@@ -111,6 +112,8 @@ const DEFAULT_PROMOS: MerchantPromo[] = [
 ];
 
 export class MerchantService {
+  private static inFlightCheckins = new Map<string, Promise<any>>();
+
   /**
    * Centralized merchant management eligibility check (Stage B1A).
    * Requires non-showcase, verified, and explicitly approved profile.
@@ -620,66 +623,13 @@ export class MerchantService {
     const pointsToAward = merchant.reward_points || 50;
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const checkinDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(now);
+    const idempotencyKey = `merchant_checkin:${merchant.id}:${userId}:${checkinDate}`;
+    const lockKey = `${merchant.id}:${userId}:${checkinDate}`;
 
-    // Try DB check first
-    try {
-      const todayDbCheckin = await prisma.merchantCheckin.findFirst({
-        where: {
-          merchant_id: merchant.id,
-          user_id: userId,
-          created_at: {
-            gte: new Date(todayStart),
-          },
-        },
-      });
-
-      if (todayDbCheckin) {
-        return {
-          success: false,
-          alreadyCheckedIn: true,
-          error: `Kamu sudah check-in di ${merchant.cafe_name} hari ini! Silakan datang lagi besok untuk mengumpulkan poin berikutnya.`,
-          merchant,
-        };
-      }
-
-      await prisma.merchantCheckin.create({
-        data: {
-          merchant_id: merchant.id,
-          user_id: userId,
-          username,
-          points: pointsToAward,
-          note: `Check-in di meja ${merchant.cafe_name}`,
-        },
-      });
-
-      // Award points
-      const updatedPts = PointsManager.addPoints(username, pointsToAward);
-      try {
-        const { pointsEconomyService } = require('./points.service');
-        if (pointsEconomyService && typeof pointsEconomyService.addDirectPoints === 'function') {
-          pointsEconomyService.addDirectPoints(userId, pointsToAward, `Check-in di ${merchant.cafe_name}`);
-        }
-      } catch (_) {}
-
-      return {
-        success: true,
-        pointsAwarded: pointsToAward,
-        newTotalPoints: updatedPts,
-        merchant,
-        message: `Selamat! Kamu berhasil check-in di ${merchant.cafe_name} dan mendapatkan +${pointsToAward} Poin Ngopi ☕🎉`,
-      };
-    } catch (_) {}
-
-    // File-based fallback check
-    const data = this.loadData();
-    const existingCheckin = data.checkins.find((c) => {
-      if (c.merchant_id !== merchant.id) return false;
-      if (c.user_id !== userId && c.username !== username) return false;
-      const checkinTime = new Date(c.created_at).getTime();
-      return checkinTime >= todayStart;
-    });
-
-    if (existingCheckin) {
+    const existingFlight = this.inFlightCheckins.get(lockKey);
+    if (existingFlight) {
+      await existingFlight.catch(() => {});
       return {
         success: false,
         alreadyCheckedIn: true,
@@ -688,34 +638,132 @@ export class MerchantService {
       };
     }
 
-    const newCheckin: MerchantCheckin = {
-      id: `chk_${crypto.randomUUID().slice(0, 8)}`,
-      merchant_id: merchant.id,
-      user_id: userId,
-      username,
-      points: pointsToAward,
-      note: `Check-in di meja ${merchant.cafe_name}`,
-      created_at: new Date().toISOString(),
-    };
-    data.checkins.unshift(newCheckin);
-    this.saveData(data);
-
-    // Award points
-    const updatedPts = PointsManager.addPoints(username, pointsToAward);
-    try {
-      const { pointsEconomyService } = require('./points.service');
-      if (pointsEconomyService && typeof pointsEconomyService.addDirectPoints === 'function') {
-        pointsEconomyService.addDirectPoints(userId, pointsToAward, `Check-in di ${merchant.cafe_name}`);
+    const executeCheckin = async () => {
+      // 1. Pre-check existing check-in (DB first, then showcase file fallback)
+      let dbAvailable = true;
+      try {
+        const todayDbCheckin = await prisma.merchantCheckin.findFirst({
+          where: {
+            merchant_id: merchant.id,
+            user_id: userId,
+            created_at: { gte: new Date(todayStart) },
+          },
+        });
+        if (todayDbCheckin) {
+          return {
+            success: false,
+            alreadyCheckedIn: true,
+            error: `Kamu sudah check-in di ${merchant.cafe_name} hari ini! Silakan datang lagi besok untuk mengumpulkan poin berikutnya.`,
+            merchant,
+          };
+        }
+      } catch (_) {
+        dbAvailable = false;
       }
-    } catch (_) {}
 
-    return {
-      success: true,
-      pointsAwarded: pointsToAward,
-      newTotalPoints: updatedPts,
-      merchant,
-      message: `Selamat! Kamu berhasil check-in di ${merchant.cafe_name} dan mendapatkan +${pointsToAward} Poin Ngopi ☕🎉`,
+      const data = this.loadData();
+      const existingFileCheckin = data.checkins.find((c) => {
+        if (c.merchant_id !== merchant.id) return false;
+        if (c.user_id !== userId && c.username !== username) return false;
+        return new Date(c.created_at).getTime() >= todayStart;
+      });
+      if (existingFileCheckin) {
+        return {
+          success: false,
+          alreadyCheckedIn: true,
+          error: `Kamu sudah check-in di ${merchant.cafe_name} hari ini! Silakan datang lagi besok untuk mengumpulkan poin berikutnya.`,
+          merchant,
+        };
+      }
+
+      // 2. Single authoritative PostgreSQL award via CentralPointsService with unique daily idempotencyKey
+      let awardRes: { balance: number; idempotent?: boolean };
+      try {
+        awardRes = await centralPointsService.awardPoints({
+          userId,
+          amount: pointsToAward,
+          category: 'warkop',
+          activityCode: 'merchant_qr_checkin',
+          idempotencyKey,
+          description: `Check-in di ${merchant.cafe_name}`,
+          metadata: {
+            merchantId: merchant.id,
+            cafeName: merchant.cafe_name,
+            checkinDate,
+          },
+        });
+      } catch (err: any) {
+        return {
+          success: false,
+          error: err?.message || 'Gagal mencatat poin check-in ke database. Silakan coba lagi.',
+          merchant,
+        };
+      }
+
+      if (awardRes.idempotent) {
+        return {
+          success: false,
+          alreadyCheckedIn: true,
+          error: `Kamu sudah check-in di ${merchant.cafe_name} hari ini! Silakan datang lagi besok untuk mengumpulkan poin berikutnya.`,
+          merchant,
+        };
+      }
+
+      // Warm memory cache without any secondary DB/JSON write
+      PointsManager.setPoints(userId, awardRes.balance, true, true);
+      if (username) {
+        PointsManager.setPoints(username, awardRes.balance, true, true);
+      }
+
+      // 3. Persist check-in record (DB or showcase JSON fallback)
+      let recordedInDb = false;
+      if (dbAvailable) {
+        try {
+          await prisma.merchantCheckin.create({
+            data: {
+              merchant_id: merchant.id,
+              user_id: userId,
+              username,
+              points: pointsToAward,
+              note: `Check-in di meja ${merchant.cafe_name}`,
+            },
+          });
+          recordedInDb = true;
+        } catch (_) {
+          recordedInDb = false;
+        }
+      }
+
+      if (!recordedInDb) {
+        const newCheckin: MerchantCheckin = {
+          id: `chk_${crypto.randomUUID().slice(0, 8)}`,
+          merchant_id: merchant.id,
+          user_id: userId,
+          username,
+          points: pointsToAward,
+          note: `Check-in di meja ${merchant.cafe_name}`,
+          created_at: new Date().toISOString(),
+        };
+        data.checkins.unshift(newCheckin);
+        this.saveData(data);
+      }
+
+      return {
+        success: true,
+        pointsAwarded: pointsToAward,
+        newTotalPoints: awardRes.balance,
+        merchant,
+        message: `Selamat! Kamu berhasil check-in di ${merchant.cafe_name} dan mendapatkan +${pointsToAward} Poin Ngopi ☕🎉`,
+      };
     };
+
+    const flight = executeCheckin();
+    this.inFlightCheckins.set(lockKey, flight);
+    try {
+      return await flight;
+    } finally {
+      this.inFlightCheckins.delete(lockKey);
+    }
   }
 
   /**
