@@ -326,36 +326,41 @@ export async function earnPoints(
     return { transaction: existingTx, idempotent: true };
   }
 
-  // Enforce daily points earn cap across all earn transactions
-  const startOfDay = new Date();
-  startOfDay.setUTCHours(0, 0, 0, 0);
-  const recentEarns = await db.pointsTransaction.findMany({
-    where: { user_id: params.userId, tx_type: 'earn' },
-  });
-  const earnedToday = (recentEarns || [])
-    .filter(
-      (t: any) =>
-        t.activity_code !== 'opening_reconciliation' &&
-        t.activity_code !== 'p2p_transfer_in' &&
-        t.activity_code !== 'pustaka_tip_in' &&
-        t.activity_code !== 'pustaka_work_reward' &&
-        t.activity_code !== 'pustaka_chapter_reward' &&
-        t.activity_code !== 'pi_points_topup' &&
-        t.activity_code !== 'pi_library_tip' &&
-        (!t.created_at || new Date(t.created_at) >= startOfDay)
-    )
-    .reduce((sum: number, t: any) => sum + (t.amount > 0 ? t.amount : 0), 0);
-
-  if (earnedToday + params.amount > DAILY_POINTS_EARN_CAP) {
-    await db.fraudEvent.create({
-      data: {
-        user_id: params.userId,
-        event_type: 'daily_points_cap_exceeded',
-        severity: 'medium',
-        details: { earnedToday, attempted: params.amount, cap: DAILY_POINTS_EARN_CAP },
-      },
+  // Enforce daily points earn cap across standard earn activities
+  const DAILY_CAP_EXEMPT_CODES = new Set([
+    'opening_reconciliation',
+    'p2p_transfer_in',
+    'pustaka_tip_in',
+    'pustaka_work_reward',
+    'pustaka_chapter_reward',
+    'pi_points_topup',
+    'pi_library_tip',
+  ]);
+  if (!DAILY_CAP_EXEMPT_CODES.has(params.activityCode)) {
+    const startOfDay = new Date();
+    startOfDay.setUTCHours(0, 0, 0, 0);
+    const recentEarns = await db.pointsTransaction.findMany({
+      where: { user_id: params.userId, tx_type: 'earn' },
     });
-    throw new Error(`Batas perolehan Poin Ngopi harian (${DAILY_POINTS_EARN_CAP} poin) telah tercapai.`);
+    const earnedToday = (recentEarns || [])
+      .filter(
+        (t: any) =>
+          !DAILY_CAP_EXEMPT_CODES.has(t.activity_code) &&
+          (!t.created_at || new Date(t.created_at) >= startOfDay)
+      )
+      .reduce((sum: number, t: any) => sum + (t.amount > 0 ? t.amount : 0), 0);
+
+    if (earnedToday + params.amount > DAILY_POINTS_EARN_CAP) {
+      await db.fraudEvent.create({
+        data: {
+          user_id: params.userId,
+          event_type: 'daily_points_cap_exceeded',
+          severity: 'medium',
+          details: { earnedToday, attempted: params.amount, cap: DAILY_POINTS_EARN_CAP },
+        },
+      });
+      throw new Error(`Batas perolehan Poin Ngopi harian (${DAILY_POINTS_EARN_CAP} poin) telah tercapai.`);
+    }
   }
 
   let account = await db.pointsAccount.findUnique({ where: { user_id: params.userId } });

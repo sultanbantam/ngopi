@@ -261,6 +261,19 @@ async function runTests() {
     assert.strictEqual(gaplehRefDup.idempotent, true);
     assert.strictEqual(await freshSvc.getBalance(chessUserId), chessBal + 50);
 
+    // 8. Pustaka AI reward > 500 pts (1,340 pts) bypasses 500/day cap cleanly
+    console.log('8. Testing Pustaka AI reward (1,340 pts) succeeds via CentralPointsService...');
+    const pustakaBig = await freshSvc.awardPoints({
+      userId: chessUserId,
+      amount: 1340,
+      category: 'pustaka',
+      activityCode: 'pustaka_work_reward',
+      idempotencyKey: `pustaka_work:test_${runId}`,
+      description: 'Test Pustaka AI Grade S (+1340)',
+    });
+    assert.strictEqual(pustakaBig.idempotent, false);
+    assert.strictEqual(pustakaBig.balance, chessBal + 50 + 1340);
+
     console.log('ALL_P1_P2_POINTS_INTEGRATION_TESTS_PASS');
   } finally {
     // Clean up test rows from staging PostgreSQL
