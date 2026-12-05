@@ -338,6 +338,8 @@ export async function earnPoints(
         t.activity_code !== 'opening_reconciliation' &&
         t.activity_code !== 'p2p_transfer_in' &&
         t.activity_code !== 'pustaka_tip_in' &&
+        t.activity_code !== 'pustaka_work_reward' &&
+        t.activity_code !== 'pustaka_chapter_reward' &&
         t.activity_code !== 'pi_points_topup' &&
         t.activity_code !== 'pi_library_tip' &&
         (!t.created_at || new Date(t.created_at) >= startOfDay)

@@ -159,16 +159,20 @@ router.post('/works', verifyJWT, requireDbUser, async (req: Request, res: Respon
     // Proportional AI-validated author reward (0 - 1,500 Ngopi Points)
     if (evaluation.pointsAwarded > 0) {
       try {
-        pointsEconomyService.syncWithPointsManager(dbUser.id, dbUser.username);
-        const newBal = pointsEconomyService.addDirectPoints(
-          dbUser.id,
-          evaluation.pointsAwarded,
-          'daily_mission',
-          `Apresiasi AI (${evaluation.grade} • ${evaluation.score}/100) Karya: ${work.title}`
-        );
-        PointsManager.setPoints(dbUser.id, newBal, true, true);
-        PointsManager.setPoints(dbUser.username, newBal, true, true);
-      } catch (_) {}
+        const awardRes = await centralPointsService.awardPoints({
+          userId: dbUser.id,
+          amount: evaluation.pointsAwarded,
+          category: 'pustaka',
+          activityCode: 'pustaka_work_reward',
+          idempotencyKey: `pustaka_work:${work.id}`,
+          description: `Apresiasi AI (${evaluation.grade} • ${evaluation.score}/100) Karya: ${work.title}`,
+          metadata: { workId: work.id, grade: evaluation.grade, score: evaluation.score },
+        });
+        PointsManager.setPoints(dbUser.id, awardRes.balance, true, true);
+        if (dbUser.username) PointsManager.setPoints(dbUser.username, awardRes.balance, true, true);
+      } catch (ptsErr) {
+        console.warn('[LibraryRoutes] Failed crediting work reward:', ptsErr);
+      }
     }
 
     pushNotificationService
@@ -254,16 +258,20 @@ router.post('/works/:id/chapters', verifyJWT, requireDbUser, async (req: Request
 
     if (evaluation.pointsAwarded > 0) {
       try {
-        pointsEconomyService.syncWithPointsManager(authUser.id, authUser.username);
-        const newBal = pointsEconomyService.addDirectPoints(
-          authUser.id,
-          evaluation.pointsAwarded,
-          'daily_mission',
-          `Apresiasi AI Bab ${nextNumber} (${evaluation.grade} • ${evaluation.score}/100): ${work.title}`
-        );
-        PointsManager.setPoints(authUser.id, newBal, true, true);
-        if (authUser.username) PointsManager.setPoints(authUser.username, newBal, true, true);
-      } catch (_) {}
+        const awardRes = await centralPointsService.awardPoints({
+          userId: authUser.id,
+          amount: evaluation.pointsAwarded,
+          category: 'pustaka',
+          activityCode: 'pustaka_chapter_reward',
+          idempotencyKey: `pustaka_chapter:${chapter.id}`,
+          description: `Apresiasi AI Bab ${nextNumber} (${evaluation.grade} • ${evaluation.score}/100): ${work.title}`,
+          metadata: { workId, chapterId: chapter.id, chapterNumber: nextNumber, grade: evaluation.grade },
+        });
+        PointsManager.setPoints(authUser.id, awardRes.balance, true, true);
+        if (authUser.username) PointsManager.setPoints(authUser.username, awardRes.balance, true, true);
+      } catch (ptsErr) {
+        console.warn('[LibraryRoutes] Failed crediting chapter reward:', ptsErr);
+      }
     }
 
     return res.status(201).json({

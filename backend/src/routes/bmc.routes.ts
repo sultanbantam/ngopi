@@ -23,8 +23,8 @@ router.get('/airdrop/history', getAirdropHistory);
 
 // --- 7.2 POIN NGOPI ENDPOINTS ---
 
-// GET /api/bmc/points/me — Get user point balance & streak stats
-router.get('/points/me', (req: Request, res: Response) => {
+// GET /api/bmc/points/me — Get user point balance & streak stats (PostgreSQL authoritative)
+router.get('/points/me', async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user?.id || (req.query.user_id as string);
     const username = (req as any).user?.username || (req.query.username as string);
@@ -32,24 +32,27 @@ router.get('/points/me', (req: Request, res: Response) => {
       res.status(401).json({ error: 'Unauthorized: User ID required' });
       return;
     }
-    pointsEconomyService.syncWithPointsManager(userId, username);
+    const pgBalance = await centralPointsService.getBalance(userId);
+    PointsManager.setPoints(userId, pgBalance, true, true);
+    if (username) PointsManager.setPoints(username, pgBalance, true, true);
     const up = pointsEconomyService.getOrCreateUserPoints(userId);
+    up.balance = pgBalance;
     const sub = pointsEconomyService.getSubscription(userId);
-    res.json({ success: true, points: up, subscription: sub });
+    res.json({ success: true, points: { ...up, balance: pgBalance }, subscription: sub });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Internal server error' });
   }
 });
 
-// GET /api/bmc/points/transactions — Get point transaction history
-router.get('/points/transactions', (req: Request, res: Response) => {
+// GET /api/bmc/points/transactions — Get point transaction history (PostgreSQL authoritative)
+router.get('/points/transactions', async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user?.id || (req.query.user_id as string);
     if (!userId) {
       res.status(401).json({ error: 'Unauthorized: User ID required' });
       return;
     }
-    const txs = pointsEconomyService.getTransactions(userId);
+    const txs = await centralPointsService.getTransactionHistory(userId, 50);
     res.json({ success: true, count: txs.length, transactions: txs });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Internal server error' });
