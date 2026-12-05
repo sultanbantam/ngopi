@@ -4,6 +4,7 @@ import rateLimit from 'express-rate-limit';
 import { verifyJWT, AuthRequest } from '../middleware/auth.middleware';
 import { requireDbRole } from '../middleware/rbac.middleware';
 import { prisma } from '../utils/prisma';
+import { PointsManager } from '../utils/pointsManager';
 import { pointsEconomyService } from '../services/points.service';
 import { telecomService } from '../services/telecom.service';
 import { pushNotificationService } from '../services/pushNotification.service';
@@ -94,9 +95,6 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
     }
 
     const identity = await prisma.$transaction(async (tx: any) => ensureUserIdentity(tx, user));
-    pointsEconomyService.syncWithPointsManager(user.id, user.username);
-    const econPoints = pointsEconomyService.getOrCreateUserPoints(user.id);
-
     const [pointsAccount, affiliateProfile, walletIdr, community, premiumEmails, commissions, pointsHistory, bmcStatus] =
       await Promise.all([
         prisma.pointsAccount.findUnique({ where: { user_id: user.id } }),
@@ -117,20 +115,7 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
         getBmcGatewayStatus(prisma, user.id),
       ]);
 
-    const ngopiBalance = pointsAccount?.balance ?? 0;
-    const unifiedBalance = Math.max(ngopiBalance, econPoints.balance);
-    if (pointsAccount && econPoints.balance > ngopiBalance) {
-      await prisma.pointsAccount.update({
-        where: { user_id: user.id },
-        data: { balance: econPoints.balance },
-      });
-    } else if (ngopiBalance > econPoints.balance) {
-      pointsEconomyService.syncExternalCredit(
-        user.id,
-        ngopiBalance - econPoints.balance,
-        'Sinkronisasi saldo NGOPINOMIC <-> Ekonomi Ngopi'
-      );
-    }
+    const unifiedBalance = Number(pointsAccount?.balance ?? 0);
 
     const telecomNumber = telecomService.getNumberForUser(user);
     const telecomEmail = telecomService.formatEmail(user.username, user.id);
@@ -181,8 +166,8 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
       my_points: {
         label: 'Poin Ngopi',
         balance: unifiedBalance,
-        lifetime_earned: Math.max(pointsAccount?.lifetime_earned ?? 0, econPoints.lifetime),
-        lifetime_redeemed: Math.max(pointsAccount?.lifetime_redeemed ?? 0, econPoints.spent),
+        lifetime_earned: Number(pointsAccount?.lifetime_earned ?? 0),
+        lifetime_redeemed: Number(pointsAccount?.lifetime_redeemed ?? 0),
         streak_days: checkinStatus.streak,
         checked_in_today: checkinStatus.checkedInToday,
         checkin_date: checkinStatus.todayDate,
@@ -320,6 +305,12 @@ router.post('/marketplace/purchase', ngopinomicWriteLimiter, async (req: AuthReq
 // POST /api/ngopinomic/points/claim — Server-determined reward only (no client-controlled amount)
 router.post('/points/claim', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    if (process.env.NGOPI_POINTS_FREEZE === 'true') {
+      res.status(503).json({
+        error: 'Sistem poin sedang dalam pemeliharaan singkat (2-3 menit). Chat & panggilan tetap berjalan normal.',
+      });
+      return;
+    }
     const user = await getDbUser(req);
     if (!user) {
       res.status(401).json({ error: 'Unauthorized' });

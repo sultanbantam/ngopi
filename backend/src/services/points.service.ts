@@ -95,29 +95,8 @@ export class PointsEconomyService {
   private isSyncing = false;
   private saveTimeout: NodeJS.Timeout | null = null;
 
-  private saveToDisk(immediate = false): void {
-    const doSave = () => {
-      try {
-        const data = {
-          userPoints: Array.from(this.userPoints.values()),
-          transactions: this.transactions,
-          subscriptions: Array.from(this.subscriptions.values()),
-          watchParties: Array.from(this.watchParties.values()),
-          updatedAt: Date.now(),
-        };
-        fs.writeFile(this.storageFile, JSON.stringify(data, null, 2), 'utf-8', () => {});
-      } catch {
-        // Non-critical persistence
-      }
-    };
-
-    if (immediate) {
-      if (this.saveTimeout) clearTimeout(this.saveTimeout);
-      doSave();
-    } else {
-      if (this.saveTimeout) clearTimeout(this.saveTimeout);
-      this.saveTimeout = setTimeout(doSave, 300);
-    }
+  private saveToDisk(_immediate = false): void {
+    // Legacy points.json writes disabled: PostgreSQL via CentralPointsService is the Single Source of Truth.
   }
 
   private getTodayString(): string {
@@ -249,11 +228,53 @@ export class PointsEconomyService {
       created_at: Date.now(),
     };
     this.transactions.push(tx);
-    // Keep max 5000 transactions
+    // Keep max 5000 transactions in memory cache
     if (this.transactions.length > 5000) {
       this.transactions = this.transactions.slice(-5000);
     }
-    this.saveToDisk();
+
+    // Persist atomically to PostgreSQL via CentralPointsService (skip external_sync echo)
+    if (userId && amount !== 0 && !String(type).startsWith('external_')) {
+      try {
+        const { centralPointsService } = require('./centralPoints.service');
+        const { prisma } = require('../utils/prisma');
+        const intAmount = Math.trunc(Math.abs(amount));
+        if (intAmount > 0 && centralPointsService && prisma) {
+          prisma.user
+            .findFirst({
+              where: { OR: [{ id: userId }, { username: userId }] },
+              select: { id: true },
+            })
+            .then((u: { id: string } | null) => {
+              if (!u) return;
+              if (amount > 0) {
+                return centralPointsService.awardPoints({
+                  userId: u.id,
+                  amount: intAmount,
+                  category: type === 'game_won' ? 'game' : 'warkop',
+                  activityCode: String(type),
+                  idempotencyKey: `pes:${tx.id}`,
+                  description: tx.description,
+                  metadata: { reference: tx.reference, legacyType: type },
+                });
+              }
+              return centralPointsService.redeemPoints({
+                userId: u.id,
+                amount: intAmount,
+                category: 'redemption',
+                activityCode: String(type),
+                idempotencyKey: `pes:${tx.id}`,
+                description: tx.description,
+                metadata: { reference: tx.reference, legacyType: type },
+              });
+            })
+            .catch((err: any) => {
+              console.warn('[pointsEconomyService] PostgreSQL persist failed (no JSON fallback):', err?.message || err);
+            });
+        }
+      } catch (_) {}
+    }
+
     return tx;
   }
 

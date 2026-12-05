@@ -1,98 +1,123 @@
-import fs from 'fs';
-import path from 'path';
+import crypto from 'crypto';
+import { prisma } from './prisma';
+import { centralPointsService } from '../services/centralPoints.service';
 
-const POINTS_FILE = path.join(__dirname, '../../uploads/warkop_points.json');
+/**
+ * Compatibility Adapter for legacy PointsManager callers.
+ * PostgreSQL (`ngopinomic_points_accounts` + `ngopinomic_points_transactions`) is the
+ * Single Source of Truth. Legacy JSON file (`warkop_points.json`) is NEVER written to.
+ */
+const userPointsCache = new Map<string, number>();
 
-const loadPoints = (): Map<string, number> => {
-  const map = new Map<string, number>();
-  try {
-    if (fs.existsSync(POINTS_FILE)) {
-      const data = JSON.parse(fs.readFileSync(POINTS_FILE, 'utf-8'));
-      for (const [k, v] of Object.entries(data)) {
-        if (typeof v === 'number') map.set(k, v);
-      }
-    }
-  } catch (e) {
-    console.warn('Failed to load warkop points:', e);
-  }
-  return map;
-};
+async function persistDeltaToPostgres(
+  key: string,
+  amount: number,
+  reason?: string
+): Promise<void> {
+  if (!key || !Number.isFinite(amount) || amount === 0) return;
+  const user = await prisma.user.findFirst({
+    where: { OR: [{ id: key }, { username: key }] },
+    select: { id: true, username: true },
+  });
+  if (!user) return;
 
-let savePointsTimeout: NodeJS.Timeout | null = null;
-const savePoints = (map: Map<string, number>, immediate = false) => {
-  const doSave = () => {
-    try {
-      const dir = path.dirname(POINTS_FILE);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      const obj = Object.fromEntries(map);
-      fs.writeFile(POINTS_FILE, JSON.stringify(obj, null, 2), 'utf-8', () => {});
-    } catch (e) {
-      console.warn('Failed to save warkop points:', e);
-    }
-  };
+  const intAmount = Math.trunc(Math.abs(amount));
+  if (intAmount <= 0) return;
 
-  if (immediate) {
-    if (savePointsTimeout) clearTimeout(savePointsTimeout);
-    doSave();
+  const idempotencyKey = `pm:${user.id}:${Date.now()}:${crypto.randomBytes(4).toString('hex')}`;
+  if (amount > 0) {
+    const res = await centralPointsService.awardPoints({
+      userId: user.id,
+      amount: intAmount,
+      category: 'warkop',
+      activityCode: 'warkop_activity',
+      idempotencyKey,
+      description: reason || 'Poin aktivitas permainan/interaksi Warkop',
+    });
+    userPointsCache.set(user.id, res.balance);
+    userPointsCache.set(user.username, res.balance);
   } else {
-    if (savePointsTimeout) clearTimeout(savePointsTimeout);
-    savePointsTimeout = setTimeout(doSave, 200);
+    const res = await centralPointsService.redeemPoints({
+      userId: user.id,
+      amount: intAmount,
+      category: 'redemption',
+      activityCode: 'warkop_adjustment',
+      idempotencyKey,
+      description: reason || 'Penyesuaian poin aktivitas Warkop',
+    });
+    userPointsCache.set(user.id, res.balance);
+    userPointsCache.set(user.username, res.balance);
   }
-};
-
-const userPoints = loadPoints();
+}
 
 export class PointsManager {
-  public static getPoints(key: string): number {
-    if (!key) return 0;
-    return userPoints.get(key) || 0;
+  public static async refreshAllBalancesFromDb(): Promise<number> {
+    const accounts = await prisma.pointsAccount.findMany({
+      select: { user_id: true, balance: true },
+    });
+    const userIds = accounts.map((a: { user_id: string }) => a.user_id);
+    const users =
+      userIds.length > 0
+        ? await prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: { id: true, username: true },
+          })
+        : [];
+    const usernameById = new Map<string, string>(
+      users.map((u: { id: string; username: string }) => [u.id, u.username])
+    );
+
+    for (const acc of accounts) {
+      const bal = Number(acc.balance || 0);
+      userPointsCache.set(acc.user_id, bal);
+      const uname = usernameById.get(acc.user_id);
+      if (uname) {
+        userPointsCache.set(uname, bal);
+      }
+    }
+    return accounts.length;
   }
 
-  public static setPoints(key: string, balance: number, allowNegative: boolean = true, skipSync: boolean = false): number {
+  public static getPoints(key: string): number {
+    if (!key) return 0;
+    return userPointsCache.get(key) || 0;
+  }
+
+  public static setPoints(
+    key: string,
+    balance: number,
+    allowNegative: boolean = false,
+    _skipSync: boolean = false
+  ): number {
     if (!key) return 0;
     const finalBalance = allowNegative ? balance : Math.max(0, balance);
-    userPoints.set(key, finalBalance);
-    savePoints(userPoints);
-
-    // Sync to pointsEconomyService if available and not skipped
-    if (!skipSync) {
-      try {
-        const { pointsEconomyService } = require('../services/points.service');
-        if (pointsEconomyService && typeof pointsEconomyService.syncWithPointsManager === 'function') {
-          pointsEconomyService.syncWithPointsManager(key);
-        }
-      } catch (_) {}
-    }
-
+    userPointsCache.set(key, finalBalance);
     return finalBalance;
   }
 
-  public static addPoints(key: string, amount: number, allowNegative: boolean = true, skipSync: boolean = false): number {
+  public static addPoints(
+    key: string,
+    amount: number,
+    allowNegative: boolean = false,
+    _skipSync: boolean = false
+  ): number {
     if (!key) return 0;
-    const current = userPoints.get(key) || 0;
+    const current = userPointsCache.get(key) || 0;
     const updated = allowNegative ? current + amount : Math.max(0, current + amount);
-    userPoints.set(key, updated);
-    savePoints(userPoints);
+    userPointsCache.set(key, updated);
 
-    // Sync to pointsEconomyService if available and not skipped
-    if (!skipSync) {
-      try {
-        const { pointsEconomyService } = require('../services/points.service');
-        if (pointsEconomyService && typeof pointsEconomyService.addDirectPoints === 'function') {
-          pointsEconomyService.addDirectPoints(
-            key,
-            amount,
-            amount > 0 ? 'game_won' : 'custom_reward',
-            amount > 0 ? 'Poin aktivitas permainan/tebak-tebakan warkop' : 'Penyesuaian poin tanding catur strategi'
-          );
-        }
-      } catch (_) {}
-    }
+    persistDeltaToPostgres(
+      key,
+      amount,
+      amount > 0 ? 'Poin aktivitas permainan/tebak-tebakan warkop' : 'Penyesuaian poin aktivitas warkop'
+    ).catch((err) => {
+      console.warn('[PointsManager] PostgreSQL persist failed (no JSON fallback):', err?.message || err);
+    });
 
     return updated;
   }
 
   public static getAllPoints(): Record<string, number> {
-    return Object.fromEntries(userPoints);
+    return Object.fromEntries(userPointsCache);
   }
 }

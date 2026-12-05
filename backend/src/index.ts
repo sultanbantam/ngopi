@@ -44,6 +44,7 @@ import notificationRoutes from './routes/notification.routes';
 import callRoutes from './routes/call.routes';
 import { setupSocket } from './sockets';
 import { checkinReminderService } from './services/checkinReminder.service';
+import { PointsManager } from './utils/pointsManager';
 import { apiLimiter } from './middleware/rateLimiter';
 import { corsOrigin, encodeJsonResponse, sanitizeRequest } from './middleware/security.middleware';
 import path from 'path';
@@ -176,4 +177,5 @@ setupSocket(io);
 server.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
   checkinReminderService.start();
+  PointsManager.refreshAllBalancesFromDb().catch(() => {});
 });

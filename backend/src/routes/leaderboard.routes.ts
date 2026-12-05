@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../utils/prisma';
 import { PointsManager } from '../utils/pointsManager';
 import { pointsEconomyService } from '../services/points.service';
+import { centralPointsService } from '../services/centralPoints.service';
 import { TableManager } from '../games/TableManager';
 import { BotProfileService } from '../games/gapleh/BotProfileService';
 import { GameStatsService, recordGameMatch, updateGameStats, getTopGames } from '../services/gameStats.service';
@@ -68,39 +69,11 @@ const DEFAULT_GAME_STATS: Record<string, { name: string; icon: string; matches: 
   bridge: { name: 'Bridge Warkop', icon: '🌉', matches: 12 },
 };
 
-// GET /api/leaderboard - Get full klasemen
+// GET /api/leaderboard - Get full klasemen (Single Source of Truth: PostgreSQL ngopinomic_points_accounts)
 router.get('/', async (_req: Request, res: Response): Promise<void> => {
   try {
-    // 1. Top Points (Klasemen Peraih Poin Terbanyak)
-    const allUsers = await prisma.user.findMany({
-      select: {
-        id: true,
-        username: true,
-        display_name: true,
-        avatar_url: true,
-        bmc_id: true,
-      },
-    });
-
-    const topPoints = allUsers
-      .map((user) => {
-        const ptsByName = PointsManager.getPoints(user.username);
-        const ptsById = PointsManager.getPoints(user.id);
-        const ptsService = (pointsEconomyService && typeof pointsEconomyService.getUserPoints === 'function')
-          ? (pointsEconomyService.getUserPoints(user.id)?.balance || 0)
-          : 0;
-        const totalPoints = Math.max(ptsByName, ptsById, ptsService);
-        return {
-          id: user.id,
-          username: user.username,
-          display_name: user.display_name,
-          avatar_url: user.avatar_url,
-          bmc_id: user.bmc_id,
-          points: totalPoints,
-        };
-      })
-      .sort((a, b) => b.points - a.points)
-      .slice(0, 25);
+    // 1. Top Points (Klasemen Peraih Poin Terbanyak) from PostgreSQL via CentralPointsService
+    const topPoints = await centralPointsService.getLeaderboard(25);
 
     // 2. Top Music (Lagu yang Paling Banyak Didengar)
     const musicStats = loadJsonStats(MUSIC_STATS_FILE, {});
@@ -207,13 +180,20 @@ router.get('/', async (_req: Request, res: Response): Promise<void> => {
       };
     });
 
+    const [allUsers, pgAccounts] = await Promise.all([
+      prisma.user.findMany({
+        select: { id: true, username: true, display_name: true, avatar_url: true },
+      }),
+      prisma.pointsAccount.findMany({
+        select: { user_id: true, balance: true },
+      }),
+    ]);
+    const pgBalMap = new Map<string, number>(
+      pgAccounts.map((a: any) => [a.user_id, Number(a.balance || 0)])
+    );
+
     const humanEntries = allUsers.map((user: any) => {
-      const ptsByName = PointsManager.getPoints(user.username);
-      const ptsById = PointsManager.getPoints(user.id);
-      const ptsService = (pointsEconomyService && typeof pointsEconomyService.getUserPoints === 'function')
-        ? (pointsEconomyService.getUserPoints(user.id)?.balance || 0)
-        : 0;
-      const totalPoints = Math.max(ptsByName, ptsById, ptsService);
+      const totalPoints = pgBalMap.get(user.id) ?? 0;
 
       const badges: string[] = [];
       if (totalPoints >= 500) badges.push('Jagal Gapleh');

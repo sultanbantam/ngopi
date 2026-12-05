@@ -333,7 +333,11 @@ export async function earnPoints(
     where: { user_id: params.userId, tx_type: 'earn' },
   });
   const earnedToday = (recentEarns || [])
-    .filter((t: any) => !t.created_at || new Date(t.created_at) >= startOfDay)
+    .filter(
+      (t: any) =>
+        t.activity_code !== 'opening_reconciliation' &&
+        (!t.created_at || new Date(t.created_at) >= startOfDay)
+    )
     .reduce((sum: number, t: any) => sum + (t.amount > 0 ? t.amount : 0), 0);
 
   if (earnedToday + params.amount > DAILY_POINTS_EARN_CAP) {
