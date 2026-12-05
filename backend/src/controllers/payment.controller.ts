@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { pointsEconomyService } from '../services/points.service';
 import { PointsManager } from '../utils/pointsManager';
+import { centralPointsService } from '../services/centralPoints.service';
 import { telecomService } from '../services/telecom.service';
 import { prisma } from '../utils/prisma';
 
@@ -134,17 +135,19 @@ export const completePayment = async (req: Request, res: Response) => {
       // 1. Points Top-up
       if (paymentType === 'ngopi_points_topup' && pointsAmount > 0) {
         try {
-          pointsEconomyService.syncWithPointsManager(targetUserId, targetUsername || undefined);
-          newBalance = pointsEconomyService.addDirectPoints(
-            targetUserId,
-            pointsAmount,
-            'daily_mission',
-            `Top-up Poin via Pi Network (${payment.amount || '?'} Pi)`,
-            `PI-${paymentId}`
-          );
-          PointsManager.setPoints(targetUserId, newBalance, true, true);
+          const topupRes = await centralPointsService.awardPoints({
+            userId: targetUserId,
+            amount: pointsAmount,
+            category: 'ngopinomic',
+            activityCode: 'pi_points_topup',
+            idempotencyKey: `pi_payment:${paymentId}:topup`,
+            description: `Top-up Poin via Pi Network (${payment.amount || '?'} Pi)`,
+            metadata: { paymentId, piAmount: payment.amount },
+          });
+          newBalance = topupRes.balance;
+          PointsManager.setPoints(targetUserId, topupRes.balance, true, true);
           if (targetUsername) {
-            PointsManager.setPoints(targetUsername, newBalance, true, true);
+            PointsManager.setPoints(targetUsername, topupRes.balance, true, true);
           }
         } catch (ptsErr) {
           console.warn('[PiPayment] Failed crediting Ngopi Points:', ptsErr);
@@ -183,14 +186,16 @@ export const completePayment = async (req: Request, res: Response) => {
           const work = await prisma.libraryWork.findUnique({ where: { id: workId } });
           if (work) {
             const equivalentPoints = Math.max(100, Math.round(Number(payment.amount || 1) * 1000));
-            pointsEconomyService.syncWithPointsManager(work.author_id, work.author_username);
-            const authorBal = pointsEconomyService.addDirectPoints(
-              work.author_id,
-              equivalentPoints,
-              'daily_mission',
-              `Tip Pi (${payment.amount || 1} Pi) untuk karya "${work.title}"`,
-              `PI-${paymentId}`
-            );
+            const tipRes = await centralPointsService.awardPoints({
+              userId: work.author_id,
+              amount: equivalentPoints,
+              category: 'pustaka',
+              activityCode: 'pi_library_tip',
+              idempotencyKey: `pi_payment:${paymentId}:library_tip`,
+              description: `Tip Pi (${payment.amount || 1} Pi) untuk karya "${work.title}"`,
+              metadata: { paymentId, workId, piAmount: payment.amount },
+            });
+            const authorBal = tipRes.balance;
             PointsManager.setPoints(work.author_id, authorBal, true, true);
             PointsManager.setPoints(work.author_username, authorBal, true, true);
 

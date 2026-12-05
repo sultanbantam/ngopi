@@ -6,6 +6,7 @@ import {
   SecurityBreachAlert,
 } from '../models/compliance.types';
 import { pointsEconomyService } from './points.service';
+import { centralPointsService } from './centralPoints.service';
 import { PokemonService } from './pokemon.service';
 import { EventService } from './event.service';
 import { prisma } from '../utils/prisma';
@@ -160,9 +161,21 @@ export class ComplianceService {
   public async exportUserData(userId: string, username?: string, ipAddress?: string): Promise<DataExportPayload> {
     const consentRecord = this.consents.get(userId) || null;
 
-    // Fetch Points & Economy data
-    const pointsData = pointsEconomyService.getOrCreateUserPoints(userId);
-    const transactions = pointsEconomyService.getTransactions(userId);
+    // Fetch Points & Economy data (PostgreSQL authoritative with offline fallback)
+    let pointsData = pointsEconomyService.getOrCreateUserPoints(userId);
+    let transactions: any[] = pointsEconomyService.getTransactions(userId);
+    try {
+      const [pgBal, pgTxs] = await Promise.all([
+        centralPointsService.getBalance(userId),
+        centralPointsService.getTransactionHistory(userId, 100),
+      ]);
+      pointsData = { ...pointsData, balance: pgBal };
+      if (Array.isArray(pgTxs) && pgTxs.length > 0) {
+        transactions = pgTxs;
+      }
+    } catch {
+      // Fallback to in-memory cache in offline tests
+    }
 
     // Fetch Pokemon TCG data
     const collection = PokemonService.getUserCollection(userId, username || 'User');

@@ -7,6 +7,7 @@ import { walletParamsSchema } from '../utils/validation';
 import { pointsEconomyService, PREMIUM_CATALOG } from '../services/points.service';
 import { telecomService } from '../services/telecom.service';
 import { PointsManager } from '../utils/pointsManager';
+import { centralPointsService } from '../services/centralPoints.service';
 import { prisma } from '../utils/prisma';
 import { pushNotificationService } from '../services/pushNotification.service';
 
@@ -217,38 +218,43 @@ router.post('/points/transfer', async (req: Request, res: Response) => {
       return;
     }
 
-    pointsEconomyService.syncWithPointsManager(senderId, senderUsername);
-    const senderStats = pointsEconomyService.getOrCreateUserPoints(senderId);
-    const currentBalance = senderStats?.balance ?? 0;
+    const noteSuffix = note ? ` — "${note}"` : '';
+    const clientIdem = String(req.headers['idempotency-key'] || req.body?.idempotency_key || '').trim();
+    const idempotencyKey =
+      clientIdem || `p2p:${senderId}:${recipientUser.id}:${amount}:${Math.floor(Date.now() / 5000)}`;
 
-    if (currentBalance < amount) {
-      res.status(400).json({
-        error: `Saldo Poin Ngopi tidak mencukupi. Saldo Anda: ${currentBalance.toLocaleString('id-ID')} Poin.`,
+    let trfRes: {
+      idempotent: boolean;
+      senderBalance: number;
+      recipientBalance: number;
+      referenceCode: string;
+    };
+    try {
+      trfRes = await centralPointsService.transferPoints({
+        senderId,
+        recipientId: recipientUser.id,
+        amount,
+        category: 'ngopinomic',
+        debitActivityCode: 'p2p_transfer_out',
+        creditActivityCode: 'p2p_transfer_in',
+        idempotencyKey,
+        debitDescription: `Transfer Poin ke @${recipientUser.username} (#${recipientUser.ngopi_number})${noteSuffix}`,
+        creditDescription: `Terima Poin dari @${senderUsername || senderId}${noteSuffix}`,
+        metadata: { note: note || undefined, recipientNgopiNumber: recipientUser.ngopi_number },
       });
+    } catch (trfErr: any) {
+      const msg = String(trfErr?.message || 'Gagal melakukan transfer poin.');
+      const status = msg.includes('tidak mencukupi') ? 400 : 500;
+      res.status(status).json({ error: msg });
       return;
     }
 
-    const reference = `TRF-${Date.now().toString(36).toUpperCase()}`;
-    const noteSuffix = note ? ` — "${note}"` : '';
+    const reference = trfRes.referenceCode;
+    const senderNewBalance = trfRes.senderBalance;
+    const recipientNewBalance = trfRes.recipientBalance;
 
-    const senderNewBalance = pointsEconomyService.addDirectPoints(
-      senderId,
-      -amount,
-      'purchase_badge' as any,
-      `Transfer Poin ke @${recipientUser.username} (#${recipientUser.ngopi_number})${noteSuffix}`,
-      reference
-    );
     PointsManager.setPoints(senderId, senderNewBalance, true, true);
     if (senderUsername) PointsManager.setPoints(senderUsername, senderNewBalance, true, true);
-
-    pointsEconomyService.syncWithPointsManager(recipientUser.id, recipientUser.username);
-    const recipientNewBalance = pointsEconomyService.addDirectPoints(
-      recipientUser.id,
-      amount,
-      'daily_mission',
-      `Terima Poin dari @${senderUsername || senderId}${noteSuffix}`,
-      reference
-    );
     PointsManager.setPoints(recipientUser.id, recipientNewBalance, true, true);
     PointsManager.setPoints(recipientUser.username, recipientNewBalance, true, true);
 

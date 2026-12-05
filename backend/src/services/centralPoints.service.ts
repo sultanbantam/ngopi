@@ -34,6 +34,19 @@ export interface RedeemPointsInput {
   metadata?: Record<string, any>;
 }
 
+export interface TransferPointsInput {
+  senderId: string;
+  recipientId: string;
+  amount: number;
+  category: PointsCategory;
+  debitActivityCode: string;
+  creditActivityCode: string;
+  idempotencyKey: string;
+  debitDescription: string;
+  creditDescription: string;
+  metadata?: Record<string, any>;
+}
+
 export interface ReconciliationEntry {
   userId: string;
   username: string;
@@ -124,6 +137,165 @@ export class CentralPointsService {
         });
         const balance = await this.getBalance(input.userId, db);
         return { transaction: existing, idempotent: true, balance };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Atomically transfers Ngopi Points from senderId to recipientId inside a single
+   * PostgreSQL transaction so debit and credit succeed or roll back together.
+   */
+  public async transferPoints(
+    input: TransferPointsInput,
+    db: any = defaultPrisma
+  ): Promise<{
+    idempotent: boolean;
+    senderBalance: number;
+    recipientBalance: number;
+    referenceCode: string;
+  }> {
+    if (process.env.NGOPI_POINTS_FREEZE === 'true') {
+      throw new Error('Sistem poin sedang dalam pemeliharaan singkat (freeze cutover).');
+    }
+    if (!input.senderId || !input.recipientId) {
+      throw new Error('Sender dan recipient diperlukan.');
+    }
+    if (input.senderId === input.recipientId) {
+      throw new Error('Tidak dapat mentransfer Poin Ngopi ke akun sendiri.');
+    }
+    if (!Number.isInteger(input.amount) || input.amount <= 0) {
+      throw new Error('Jumlah transfer poin harus bilangan bulat positif.');
+    }
+
+    const debitKey = `${input.idempotencyKey}:debit`;
+    const creditKey = `${input.idempotencyKey}:credit`;
+    const baseRef = `TRF-${input.idempotencyKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32)}`;
+
+    const run = async (tx: any) => {
+      const existingDebit = await tx.pointsTransaction.findUnique({
+        where: { idempotency_key: debitKey },
+      });
+      if (existingDebit) {
+        const [senderBalance, recipientBalance] = await Promise.all([
+          this.getBalance(input.senderId, tx),
+          this.getBalance(input.recipientId, tx),
+        ]);
+        return {
+          idempotent: true,
+          senderBalance,
+          recipientBalance,
+          referenceCode: existingDebit.reference_code || `${baseRef}-D`,
+        };
+      }
+
+      const senderAccount = await tx.pointsAccount.findUnique({
+        where: { user_id: input.senderId },
+      });
+      const senderBalBefore = Number(senderAccount?.balance ?? 0);
+      if (!senderAccount || senderBalBefore < input.amount) {
+        throw new Error(
+          `Saldo Poin Ngopi tidak mencukupi. Saldo Anda: ${senderBalBefore.toLocaleString('id-ID')} Poin.`
+        );
+      }
+
+      const senderBalAfter = senderBalBefore - input.amount;
+      await tx.pointsAccount.update({
+        where: { id: senderAccount.id },
+        data: {
+          balance: senderBalAfter,
+          lifetime_redeemed: Number(senderAccount.lifetime_redeemed || 0) + input.amount,
+        },
+      });
+
+      const debitRef = `${baseRef}-D`;
+      await tx.pointsTransaction.create({
+        data: {
+          account_id: senderAccount.id,
+          user_id: input.senderId,
+          tx_type: 'redeem',
+          activity_code: input.debitActivityCode,
+          amount: -input.amount,
+          balance_after: senderBalAfter,
+          reference_code: debitRef,
+          idempotency_key: debitKey,
+          description: input.debitDescription,
+          metadata: {
+            ...(input.metadata || {}),
+            category: input.category,
+            counterpartyUserId: input.recipientId,
+          },
+        },
+      });
+
+      let recipientAccount = await tx.pointsAccount.findUnique({
+        where: { user_id: input.recipientId },
+      });
+      if (!recipientAccount) {
+        recipientAccount = await tx.pointsAccount.create({
+          data: {
+            user_id: input.recipientId,
+            balance: 0,
+            lifetime_earned: 0,
+            lifetime_redeemed: 0,
+          },
+        });
+      }
+
+      const recipientBalAfter = Number(recipientAccount.balance || 0) + input.amount;
+      await tx.pointsAccount.update({
+        where: { id: recipientAccount.id },
+        data: {
+          balance: recipientBalAfter,
+          lifetime_earned: Number(recipientAccount.lifetime_earned || 0) + input.amount,
+        },
+      });
+
+      const creditRef = `${baseRef}-C`;
+      await tx.pointsTransaction.create({
+        data: {
+          account_id: recipientAccount.id,
+          user_id: input.recipientId,
+          tx_type: 'earn',
+          activity_code: input.creditActivityCode,
+          amount: input.amount,
+          balance_after: recipientBalAfter,
+          reference_code: creditRef,
+          idempotency_key: creditKey,
+          description: input.creditDescription,
+          metadata: {
+            ...(input.metadata || {}),
+            category: input.category,
+            counterpartyUserId: input.senderId,
+          },
+        },
+      });
+
+      return {
+        idempotent: false,
+        senderBalance: senderBalAfter,
+        recipientBalance: recipientBalAfter,
+        referenceCode: debitRef,
+      };
+    };
+
+    try {
+      if (typeof db.$transaction === 'function') {
+        return await db.$transaction(async (tx: any) => run(tx));
+      }
+      return await run(db);
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        const [senderBalance, recipientBalance] = await Promise.all([
+          this.getBalance(input.senderId, db),
+          this.getBalance(input.recipientId, db),
+        ]);
+        return {
+          idempotent: true,
+          senderBalance,
+          recipientBalance,
+          referenceCode: `${baseRef}-D`,
+        };
       }
       throw err;
     }

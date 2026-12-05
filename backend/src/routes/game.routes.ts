@@ -2,7 +2,7 @@ import { Request, Response, Router } from 'express';
 import { TableManager } from '../games/TableManager';
 import { GameType } from '../games/engine/types';
 import { PointsManager } from '../utils/pointsManager';
-import { pointsEconomyService } from '../services/points.service';
+import { centralPointsService } from '../services/centralPoints.service';
 import { BotProfileService } from '../games/gapleh/BotProfileService';
 import { GaplehShareService } from '../games/gapleh/GaplehShareService';
 import { PointsService } from '../services/points.service';
@@ -52,14 +52,18 @@ const getUserFromReq = (req: Request) => {
 };
 
 // GET /api/games/points
-router.get('/points', (req: Request, res: Response) => {
+router.get('/points', async (req: Request, res: Response) => {
   const user = getUserFromReq(req);
+  let points = 0;
   if (user.id && user.id !== 'guest_user') {
-    pointsEconomyService.syncWithPointsManager(user.id, user.username);
+    try {
+      points = await centralPointsService.getBalance(user.id);
+      PointsManager.setPoints(user.id, points, true, true);
+      if (user.username) PointsManager.setPoints(user.username, points, true, true);
+    } catch {
+      points = PointsManager.getPoints(user.username) || PointsManager.getPoints(user.id);
+    }
   }
-  const ptsEconomy = pointsEconomyService.getUserPoints(user.id)?.balance || 0;
-  const ptsManager = PointsManager.getPoints(user.username) || PointsManager.getPoints(user.id);
-  const points = Math.max(ptsEconomy, ptsManager);
   res.status(200).json({ success: true, points, username: user.username });
 });
 
@@ -191,13 +195,26 @@ router.post(['/gapleh/share/claim-referral', '/share/claim-referral'], async (re
       return res.status(400).json({ success: false, error: 'Tidak dapat mengklaim referral dari diri sendiri.' });
     }
 
-    const result = PointsService.getInstance().earnReferralReward(referrer.id, user.id);
+    const refRes = await centralPointsService.awardPoints({
+      userId: referrer.id,
+      amount: 50,
+      category: 'referral',
+      activityCode: 'gapleh_share_referral',
+      idempotencyKey: `gapleh_referral:${referrer.id}:${user.id}`,
+      description: `Bonus Referral Gapleh dari @${user.username}`,
+      metadata: { referredUserId: user.id, referredUsername: user.username },
+    });
+    PointsManager.setPoints(referrer.id, refRes.balance, true, true);
+    if (referrer.username) PointsManager.setPoints(referrer.username, refRes.balance, true, true);
     return res.status(200).json({
       success: true,
-      message: `Poin referral (+50 Poin) berhasil diberikan kepada @${referrer.username}!`,
-      pointsAwarded: 50,
+      idempotent: refRes.idempotent,
+      message: refRes.idempotent
+        ? `Referral untuk @${referrer.username} sudah tercatat sebelumnya.`
+        : `Poin referral (+50 Poin) berhasil diberikan kepada @${referrer.username}!`,
+      pointsAwarded: refRes.idempotent ? 0 : 50,
       referrerUsername: referrer.username,
-      newBalance: result.newBalance,
+      newBalance: refRes.balance,
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err?.message || 'Gagal memproses referral.' });

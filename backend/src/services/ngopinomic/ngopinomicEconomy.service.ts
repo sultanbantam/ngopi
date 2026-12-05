@@ -336,6 +336,10 @@ export async function earnPoints(
     .filter(
       (t: any) =>
         t.activity_code !== 'opening_reconciliation' &&
+        t.activity_code !== 'p2p_transfer_in' &&
+        t.activity_code !== 'pustaka_tip_in' &&
+        t.activity_code !== 'pi_points_topup' &&
+        t.activity_code !== 'pi_library_tip' &&
         (!t.created_at || new Date(t.created_at) >= startOfDay)
     )
     .reduce((sum: number, t: any) => sum + (t.amount > 0 ? t.amount : 0), 0);

@@ -4,6 +4,7 @@ import path from 'path';
 import { Chess } from 'chess.js';
 import { prisma } from '../utils/prisma';
 import { PointsManager } from '../utils/pointsManager';
+import { centralPointsService } from './centralPoints.service';
 
 // Safe Stockfish loader
 let stockfishModule: any = null;
@@ -601,41 +602,51 @@ export class ChessProServiceClass {
     else pointsChanged = 0; // draw
 
     const pointsKey = params.username || params.userId;
-    const pointsBefore = PointsManager.getPoints(pointsKey);
-    const pointsAfter = pointsBefore + pointsChanged;
+    const targetUserId = params.userId || pointsKey;
+    let pointsBefore = PointsManager.getPoints(pointsKey);
+    let pointsAfter = pointsBefore + pointsChanged;
 
-    // Update Points with allowNegative = true!
-    PointsManager.setPoints(pointsKey, pointsAfter, true);
-    if (params.userId && params.userId !== pointsKey) {
-      PointsManager.setPoints(params.userId, pointsAfter, true);
-    }
-
-    // Sync to pointsEconomyService and record transaction for Points Hub
+    // Persist atomically via CentralPointsService (authoritative PostgreSQL ledger)
     try {
-      const { pointsEconomyService } = require('./points.service');
-      if (pointsEconomyService) {
-        const targetUserId = params.userId || pointsKey;
-        const up = pointsEconomyService.getOrCreateUserPoints(targetUserId);
-        up.balance = pointsAfter;
-        if (pointsAfter > up.lifetime) {
-          up.lifetime = pointsAfter;
+      const dbBal = await centralPointsService.getBalance(targetUserId);
+      pointsBefore = dbBal;
+      if (pointsChanged > 0) {
+        const res = await centralPointsService.awardPoints({
+          userId: targetUserId,
+          amount: pointsChanged,
+          category: 'game',
+          activityCode: 'chess_pro_win',
+          idempotencyKey: `chess_pro:${params.matchId}:${targetUserId}:win`,
+          description: `Kemenangan Catur Pro vs ${botConfig.name} (${botConfig.class_title}) (+${pointsChanged})`,
+          metadata: { matchId: params.matchId, botLevel },
+        });
+        pointsAfter = res.balance;
+      } else if (pointsChanged < 0) {
+        const penalty = Math.min(Math.abs(pointsChanged), Math.max(0, dbBal));
+        if (penalty > 0) {
+          const res = await centralPointsService.redeemPoints({
+            userId: targetUserId,
+            amount: penalty,
+            category: 'game',
+            activityCode: 'chess_pro_loss',
+            idempotencyKey: `chess_pro:${params.matchId}:${targetUserId}:loss`,
+            description: `Penalti Catur Pro vs ${botConfig.name} (${botConfig.class_title}) (-${penalty})`,
+            metadata: { matchId: params.matchId, botLevel },
+          });
+          pointsAfter = res.balance;
+        } else {
+          pointsAfter = dbBal;
         }
-        up.updated_at = Date.now();
-        if (pointsChanged !== 0) {
-          pointsEconomyService.recordTransaction(
-            targetUserId,
-            pointsChanged,
-            pointsChanged > 0 ? 'game_won' : 'custom_reward',
-            params.matchId,
-            pointsChanged > 0
-              ? `Kemenangan Catur Pro vs ${botConfig.name} (${botConfig.class_title}) (+${pointsChanged})`
-              : `Penalti Catur Pro vs ${botConfig.name} (${botConfig.class_title}) (${pointsChanged})`
-          );
-        }
-        pointsEconomyService.saveToDisk();
+      } else {
+        pointsAfter = dbBal;
       }
     } catch (e) {
-      console.warn('Sync chess points to economy service warning:', e);
+      console.warn('ChessPro CentralPointsService persist warning:', e);
+    }
+
+    PointsManager.setPoints(pointsKey, pointsAfter, true, true);
+    if (params.userId && params.userId !== pointsKey) {
+      PointsManager.setPoints(params.userId, pointsAfter, true, true);
     }
 
     const duration = params.durationSec || (match ? Math.round((Date.now() - match.startTime) / 1000) : 60);

@@ -4,6 +4,7 @@ import { verifyJWT, AuthRequest } from '../middleware/auth.middleware';
 import { requireDbUser } from '../middleware/rbac.middleware';
 import { pointsEconomyService } from '../services/points.service';
 import { PointsManager } from '../utils/pointsManager';
+import { centralPointsService } from '../services/centralPoints.service';
 import { evaluateLiteraryWork } from '../services/libraryEvaluator.service';
 import { pushNotificationService } from '../services/pushNotification.service';
 
@@ -297,49 +298,66 @@ router.post('/works/:id/tip', verifyJWT, requireDbUser, async (req: Request, res
       return res.status(400).json({ success: false, error: 'Tidak dapat memberi tip ke karya sendiri.' });
     }
 
-    pointsEconomyService.syncWithPointsManager(authUser.id, authUser.username);
-    const readerPoints = pointsEconomyService.getOrCreateUserPoints(authUser.id);
-    if (readerPoints.balance < amount) {
-      return res.status(400).json({ error: `Saldo Poin tidak mencukupi (${readerPoints.balance} Poin).` });
+    const clientIdem = String(req.headers['idempotency-key'] || req.body?.idempotency_key || '').trim();
+    const idempotencyKey =
+      clientIdem || `tip:${authUser.id}:${workId}:${amount}:${Math.floor(Date.now() / 5000)}`;
+
+    let trfRes: {
+      idempotent: boolean;
+      senderBalance: number;
+      recipientBalance: number;
+      referenceCode: string;
+    };
+    try {
+      trfRes = await prisma.$transaction(async (tx: any) => {
+        const resTransfer = await centralPointsService.transferPoints(
+          {
+            senderId: authUser.id,
+            recipientId: work.author_id,
+            amount,
+            category: 'pustaka',
+            debitActivityCode: 'pustaka_tip_out',
+            creditActivityCode: 'pustaka_tip_in',
+            idempotencyKey,
+            debitDescription: `Apresiasi Penulis @${work.author_username} untuk "${work.title}"`,
+            creditDescription: `Tip Pembaca untuk karya "${work.title}"`,
+            metadata: { workId, authorUsername: work.author_username },
+          },
+          tx
+        );
+
+        if (!resTransfer.idempotent) {
+          await tx.libraryTip.create({
+            data: {
+              work_id: workId,
+              from_user_id: authUser.id,
+              to_user_id: work.author_id,
+              amount,
+              message: message || null,
+            },
+          });
+          await tx.libraryWork.update({
+            where: { id: workId },
+            data: { total_tip_points: { increment: amount } },
+          });
+        }
+
+        return resTransfer;
+      });
+    } catch (tipErr: any) {
+      const msg = String(tipErr?.message || 'Gagal mengirim tip.');
+      const status = msg.includes('tidak mencukupi') ? 400 : 500;
+      return res.status(status).json({ success: false, error: msg });
     }
 
-    const ref = `TIP-${Date.now().toString(36).toUpperCase()}`;
-    const readerBal = pointsEconomyService.addDirectPoints(
-      authUser.id,
-      -amount,
-      'purchase_badge' as any,
-      `Apresiasi Penulis @${work.author_username} untuk "${work.title}"`,
-      ref
-    );
+    const ref = trfRes.referenceCode;
+    const readerBal = trfRes.senderBalance;
+    const authorBal = trfRes.recipientBalance;
+
     PointsManager.setPoints(authUser.id, readerBal, true, true);
-    PointsManager.setPoints(authUser.username, readerBal, true, true);
-
-    pointsEconomyService.syncWithPointsManager(work.author_id, work.author_username);
-    const authorBal = pointsEconomyService.addDirectPoints(
-      work.author_id,
-      amount,
-      'daily_mission',
-      `Tip Pembaca untuk karya "${work.title}"`,
-      ref
-    );
+    if (authUser.username) PointsManager.setPoints(authUser.username, readerBal, true, true);
     PointsManager.setPoints(work.author_id, authorBal, true, true);
-    PointsManager.setPoints(work.author_username, authorBal, true, true);
-
-    await prisma.$transaction([
-      prisma.libraryTip.create({
-        data: {
-          work_id: workId,
-          from_user_id: authUser.id,
-          to_user_id: work.author_id,
-          amount,
-          message: message || null,
-        },
-      }),
-      prisma.libraryWork.update({
-        where: { id: workId },
-        data: { total_tip_points: { increment: amount } },
-      }),
-    ]);
+    if (work.author_username) PointsManager.setPoints(work.author_username, authorBal, true, true);
 
     pushNotificationService
       .sendToUser({

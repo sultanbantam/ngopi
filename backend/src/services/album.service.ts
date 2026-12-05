@@ -2195,21 +2195,10 @@ export class AlbumService {
       };
     }
 
-    // 2. Deduct points from user's account
-    const newBalance = Math.max(0, currentBalance - pointsCost);
-    try {
-      PointsManager.setPoints(username, newBalance);
-      if (userId && userId !== username) {
-        PointsManager.setPoints(userId, newBalance);
-      }
-      pointsEconomyService.addDirectPoints(
-        userId || username,
-        -pointsCost,
-        'purchase_badge' as any,
-        `Rilis Album Kompilasi: ${title.trim()} (${tracks.length}/${effectiveCapacity} Lagu)`
-      );
-    } catch (e: any) {
-      console.warn('Failed to update points for album creation:', e);
+    // 2. Deduct points from user's account via single PointsManager -> CentralPointsService path
+    const newBalance = PointsManager.addPoints(userId || username, -pointsCost);
+    if (username && userId && userId !== username) {
+      PointsManager.setPoints(userId, newBalance, true, true);
     }
 
     // 3. Assemble and save album record
@@ -2388,23 +2377,14 @@ export class AlbumService {
       )
     );
 
-    // If another user plays this album, award 10 points royalty to the album creator!
+    // If another user plays this album, award 10 points royalty to the album creator via single path!
     if (!isSelfPlay && album.creator_username) {
       try {
-        const creatorTarget = album.creator_username || album.user_id;
-        const currentCreatorPts = PointsManager.getPoints(creatorTarget) || 0;
-        const newCreatorPts = currentCreatorPts + 10;
-        PointsManager.setPoints(creatorTarget, newCreatorPts);
-        if (album.user_id && album.user_id !== creatorTarget) {
-          PointsManager.setPoints(album.user_id, newCreatorPts);
+        const creatorTarget = album.user_id || album.creator_username;
+        const newCreatorPts = PointsManager.addPoints(creatorTarget, 10);
+        if (album.creator_username && album.creator_username !== creatorTarget) {
+          PointsManager.setPoints(album.creator_username, newCreatorPts, true, true);
         }
-
-        pointsEconomyService.addDirectPoints(
-          album.user_id || album.creator_username,
-          10,
-          'referral_reward' as any,
-          `Royalti Album Kompilasi: "${album.title}" diputar oleh warga warkop (+10 Poin)`
-        );
         royaltyAwarded = true;
       } catch (err) {
         console.warn('Failed to award album royalty points:', err);

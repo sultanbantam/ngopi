@@ -3,6 +3,7 @@ import { answerQuestion, getPlatformDirectoryMessage, getPlatformInfoText } from
 import { prisma } from '../utils/prisma';
 import { WARKOP_TEBAK_TEBAKAN, TebakTebakan } from '../data/tebakTebakan';
 import { PointsManager } from '../utils/pointsManager';
+import { centralPointsService } from '../services/centralPoints.service';
 import { findCoffeeStoryOrQnA } from '../data/coffeeStorytelling';
 import fs from 'fs';
 import path from 'path';
@@ -435,7 +436,30 @@ export const handleBambupediaEvents = (io: Server, socket: Socket, user: Bambupe
           if (userWins.count < 5) {
             userWins.count++;
             dailyRiddleWins.set(member.username, userWins);
-            newPts = PointsManager.addPoints(member.username, 10);
+            try {
+              const dbUser = await prisma.user.findUnique({
+                where: { username: member.username },
+                select: { id: true },
+              });
+              if (dbUser?.id) {
+                const awardRes = await centralPointsService.awardPoints({
+                  userId: dbUser.id,
+                  amount: 10,
+                  category: 'warkop',
+                  activityCode: 'bambupedia_riddle_win',
+                  idempotencyKey: `bambupedia_riddle:${dbUser.id}:${today}:${userWins.count}`,
+                  description: 'Menjawab tebak-tebakan Warkop Bambupedia (+10 Poin)',
+                  metadata: { username: member.username, date: today, winNumber: userWins.count },
+                });
+                newPts = awardRes.balance;
+                PointsManager.setPoints(dbUser.id, newPts, true, true);
+                PointsManager.setPoints(member.username, newPts, true, true);
+              } else {
+                newPts = PointsManager.addPoints(member.username, 10);
+              }
+            } catch {
+              newPts = PointsManager.addPoints(member.username, 10);
+            }
             winMsgText = `🎉 SELAMAT @${member.username}! Kamu adalah yang TERCEPAT menjawab dengan benar!\n✅ Jawaban: "${currentRiddle.answer}" ☕\n⭐ +10 Poin Kopi berhasil dicatat di akunmu! (Tebak-tebakan ke-${userWins.count}/5 hari ini. Total: ${newPts} Poin)\n\nTebak-tebakan baru akan segera hadir!`;
           } else {
             winMsgText = `🎉 SELAMAT @${member.username}! Kamu adalah yang TERCEPAT menjawab dengan benar!\n✅ Jawaban: "${currentRiddle.answer}" ☕\nℹ️ Batas reward tebak-tebakan (5x / 50 poin per hari) telah tercapai hari ini. Poin disimpan permanen: ${newPts} Poin.\n\nTebak-tebakan baru akan segera hadir!`;
