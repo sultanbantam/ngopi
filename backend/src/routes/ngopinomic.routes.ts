@@ -7,6 +7,7 @@ import { prisma } from '../utils/prisma';
 import { pointsEconomyService } from '../services/points.service';
 import { telecomService } from '../services/telecom.service';
 import { pushNotificationService } from '../services/pushNotification.service';
+import { claimDailyCheckinAtomic, getCheckinStatus } from '../services/ngopinomic/dailyCheckin.service';
 import {
   earnPoints,
   ensureUserIdentity,
@@ -148,13 +149,14 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
       latestMou = null;
     }
 
-    const [referralCount, invitedByRel] = await Promise.all([
+    const [referralCount, invitedByRel, checkinStatus] = await Promise.all([
       prisma.referralRelationship.count({
         where: { referrer_user_id: user.id },
       }),
       prisma.referralRelationship.findUnique({
         where: { referred_user_id: user.id },
       }),
+      getCheckinStatus(prisma, user.id),
     ]);
 
     res.status(200).json({
@@ -181,7 +183,10 @@ router.get('/dashboard', async (req: AuthRequest, res: Response): Promise<void> 
         balance: unifiedBalance,
         lifetime_earned: Math.max(pointsAccount?.lifetime_earned ?? 0, econPoints.lifetime),
         lifetime_redeemed: Math.max(pointsAccount?.lifetime_redeemed ?? 0, econPoints.spent),
-        streak_days: econPoints.streak_days || 0,
+        streak_days: checkinStatus.streak,
+        checked_in_today: checkinStatus.checkedInToday,
+        checkin_date: checkinStatus.todayDate,
+        timezone: 'Asia/Jakarta',
         synced_with_economy: true,
       },
       my_commissions: {
@@ -326,39 +331,16 @@ router.post('/points/claim', async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    // Check-in harian menggunakan aturan tunggal Ekonomi Ngopi & BMC Token (Siklus 07.00-07.00 WIB, streak 1..20 poin)
-    pointsEconomyService.syncWithPointsManager(user.id, user.username);
-    const streakResult = pointsEconomyService.claimDailyStreak(user.id);
-    const today = new Date().toISOString().slice(0, 10);
-    const idempotencyKey = `checkin:${user.id}:${today}`;
+    // Check-in harian menggunakan tanggal kalender Asia/Jakarta dan PostgreSQL ledger sebagai satu sumber kebenaran
+    const claimRes = await claimDailyCheckinAtomic(prisma, user.id);
 
-    if (!streakResult.awarded) {
-      const existingTx = await prisma.pointsTransaction.findUnique({
-        where: { idempotency_key: idempotencyKey },
-      });
-      res.status(200).json({
-        success: true,
-        idempotent: true,
-        awarded: false,
-        streak: streakResult.streak,
-        pointsAdded: 0,
-        newBalance: streakResult.newBalance,
-        message: streakResult.message,
-        transaction: existingTx,
-      });
+    if (!claimRes.awarded) {
+      res.status(200).json(claimRes);
       return;
     }
 
-    const result = await prisma.$transaction(async (tx: any) =>
-      earnPoints(tx, {
-        userId: user.id,
-        activityCode: 'daily_checkin',
-        amount: streakResult.pointsAdded,
-        idempotencyKey,
-        description: streakResult.message,
-        metadata: { date: today, streak: streakResult.streak, source: 'ekonomi_ngopi_streak' },
-      })
-    );
+    PointsManager.setPoints(user.id, claimRes.newBalance, true, true);
+    if (user.username) PointsManager.setPoints(user.username, claimRes.newBalance, true, true);
 
     pushNotificationService
       .sendToUser({
@@ -366,21 +348,13 @@ router.post('/points/claim', async (req: AuthRequest, res: Response): Promise<vo
         channelId: 'ngopi_activities',
         category: 'ngopinomic',
         title: 'Check-in Harian Ngopi Berhasil ☕',
-        body: `Anda mendapatkan +${streakResult.pointsAdded} Poin Ngopi (Streak hari ke-${streakResult.streak}).`,
-        data: { routePath: '/ngopinomic', type: 'points_claim', streak: streakResult.streak },
-        dedupKey: `checkin-award:${user.id}:${today}`,
+        body: `Anda mendapatkan +${claimRes.pointsAdded} Poin Ngopi (Streak hari ke-${claimRes.streak}).`,
+        data: { routePath: '/ngopinomic', type: 'points_claim', streak: claimRes.streak },
+        dedupKey: `checkin-award:${user.id}:${claimRes.todayDate}`,
       })
       .catch(() => {});
 
-    res.status(200).json({
-      success: true,
-      ...result,
-      awarded: true,
-      streak: streakResult.streak,
-      pointsAdded: streakResult.pointsAdded,
-      newBalance: streakResult.newBalance,
-      message: streakResult.message,
-    });
+    res.status(200).json(claimRes);
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Gagal mengklaim poin.' });
   }

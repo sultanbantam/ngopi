@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -34,6 +34,7 @@ export default function NgopinomicDashboardScreen() {
   const [mouSignature, setMouSignature] = useState('');
   const [mouAgreed, setMouAgreed] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const checkinInFlightRef = useRef(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -62,24 +63,57 @@ export default function NgopinomicDashboardScreen() {
   }, [loadAll]);
 
   const handleDailyCheckin = async () => {
+    if (checkinInFlightRef.current || busyAction === 'checkin' || dashboard?.my_points?.checked_in_today) {
+      return;
+    }
+    checkinInFlightRef.current = true;
     setBusyAction('checkin');
     try {
       const headers = await getAuthHeaders();
       const res = await axios.post(
         `${API_URL}/ngopinomic/points/claim`,
         { activity_code: 'daily_checkin' },
-        { headers }
+        { headers, timeout: 15_000 }
       );
+      const data = res.data || {};
+      const nextBalance = typeof data.newBalance === 'number' ? data.newBalance : dashboard?.my_points?.balance;
+      const nextStreak = typeof data.streak === 'number' ? data.streak : dashboard?.my_points?.streak_days;
+      const added = Number(data.pointsAdded ?? data.transaction?.amount ?? 0);
+
+      setDashboard((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              my_points: {
+                ...(prev.my_points || {}),
+                balance: nextBalance ?? prev.my_points?.balance ?? 0,
+                streak_days: nextStreak ?? prev.my_points?.streak_days ?? 0,
+                checked_in_today: true,
+                lifetime_earned:
+                  data.awarded && typeof prev.my_points?.lifetime_earned === 'number'
+                    ? prev.my_points.lifetime_earned + added
+                    : prev.my_points?.lifetime_earned,
+              },
+            }
+          : prev
+      );
+
       setStatusMessage(
-        res.data?.message ||
-          (res.data?.idempotent
-            ? 'Check-in harian sudah diklaim pada siklus 07.00 - 07.00 WIB hari ini.'
-            : `Check-in harian berhasil (+${res.data?.pointsAdded ?? res.data?.transaction?.amount ?? 0} Poin Ngopi).`)
+        data.message ||
+          (data.idempotent
+            ? 'Check-in harian sudah diklaim hari ini (WIB).'
+            : `Check-in harian berhasil (+${added} Poin Ngopi).`)
       );
       await loadAll();
     } catch (err: any) {
-      setStatusMessage(err?.response?.data?.error || 'Gagal check-in.');
+      if (err?.code === 'ECONNABORTED' || !err?.response) {
+        await loadAll();
+        setStatusMessage('Koneksi lambat saat check-in. Status terbaru telah disinkronkan dari server.');
+      } else {
+        setStatusMessage(err?.response?.data?.error || 'Gagal check-in.');
+      }
     } finally {
+      checkinInFlightRef.current = false;
       setBusyAction(null);
     }
   };
@@ -285,17 +319,24 @@ export default function NgopinomicDashboardScreen() {
             <Text style={styles.highlightValue}>{dashboard?.my_points?.balance ?? 0} Poin Ngopi</Text>
           </View>
           <TouchableOpacity
-            style={styles.primaryBtn}
+            style={[
+              styles.primaryBtn,
+              (busyAction === 'checkin' || dashboard?.my_points?.checked_in_today) && { opacity: 0.65 },
+            ]}
             onPress={handleDailyCheckin}
-            disabled={busyAction === 'checkin'}
+            disabled={busyAction === 'checkin' || Boolean(dashboard?.my_points?.checked_in_today)}
           >
             <Text style={styles.btnText}>
-              {busyAction === 'checkin' ? 'Memproses...' : 'Klaim Streak Harian'}
+              {busyAction === 'checkin'
+                ? 'Memproses...'
+                : dashboard?.my_points?.checked_in_today
+                  ? 'Sudah Check-in Hari Ini ✓'
+                  : 'Klaim Streak Harian'}
             </Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.mutedText}>
-          Total diperoleh: {dashboard?.my_points?.lifetime_earned ?? 0} | Ditukar: {dashboard?.my_points?.lifetime_redeemed ?? 0} | Streak: {dashboard?.my_points?.streak_days ?? 0} hari (Siklus 07.00–07.00 WIB: +1, +3, +5, +7, +9, +11, +20 Poin).
+          Total diperoleh: {dashboard?.my_points?.lifetime_earned ?? 0} | Ditukar: {dashboard?.my_points?.lifetime_redeemed ?? 0} | Streak: {dashboard?.my_points?.streak_days ?? 0} hari (Siklus Harian WIB / Asia/Jakarta: +1, +3, +5, +7, +9, +11, +20 Poin).
           Terhubung langsung dengan Ekonomi Ngopi & BMC Token.
         </Text>
       </View>
