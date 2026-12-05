@@ -9,6 +9,7 @@ import {
   createGreenSubmission,
   verifyGreenSubmission,
 } from '../services/green/greenSubmission.service';
+import { pushNotificationService } from '../services/pushNotification.service';
 
 const router = Router();
 
@@ -412,6 +413,24 @@ router.post(
         decision: decision as 'verified' | 'rejected' | 'needs_info' | 'reversed',
         reason,
       });
+
+      const subUserId = (result as any)?.submission?.user_id;
+      if (subUserId) {
+        const isVerified = decision === 'verified';
+        pushNotificationService
+          .sendToUser({
+            recipientUserId: subUserId,
+            actorUserId: reviewerId,
+            channelId: 'ngopi_activities',
+            title: isVerified ? 'Aksi Ngopi Green Disetujui 🌱' : 'Pembaruan Status Ngopi Green',
+            body: isVerified
+              ? 'Selamat! Laporan aksi hijau Anda telah diverifikasi dan poin Ngopi telah ditambahkan.'
+              : `Status laporan Ngopi Green Anda: ${decision}${reason ? ` (${reason})` : ''}.`,
+            data: { routePath: '/green', type: 'green_verification', decision },
+            dedupKey: `green:${req.params.id}:${decision}`,
+          })
+          .catch(() => {});
+      }
 
       return res.json({ ok: true, ...result });
     } catch (err: any) {

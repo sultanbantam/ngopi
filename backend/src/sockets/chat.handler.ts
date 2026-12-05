@@ -3,6 +3,7 @@ import { prisma } from '../utils/prisma';
 import { checkTokenGate } from '../middleware/tokenGating.middleware';
 import { EncryptionService } from '../services/encryption.service';
 import { moderationService } from '../services/moderation.service';
+import { pushNotificationService } from '../services/pushNotification.service';
 
 const getSenderSelect = () => ({
   id: true,
@@ -121,8 +122,49 @@ export const handleChatEvents = (io: Server, socket: Socket, user: { id: string;
         const outboundMessage = decryptMessageRecord(savedMessage);
         io.to(receiver_id).emit('receive_message', outboundMessage);
         io.to(user.id).emit('receive_message', outboundMessage);
+
+        pushNotificationService
+          .sendToUser({
+            recipientUserId: receiver_id,
+            actorUserId: user.id,
+            roomId: room_id,
+            channelId: 'ngopi_messages',
+            title: `Pesan baru dari ${savedMessage.sender?.display_name || user.username}`,
+            body: type === 'text' ? 'Mengirim pesan terenkripsi' : `Mengirim ${type}`,
+            privateFallbackBody: 'Pesan terenkripsi baru di Ngopi',
+            data: { routePath: `/chat/${user.id}`, type: 'private_chat', senderId: user.id },
+            dedupKey: `msg:${savedMessage.id}`,
+          })
+          .catch(() => {});
       } else {
         io.to(room_id).emit('receive_message', decryptMessageRecord(savedMessage));
+
+        if (group) {
+          prisma.groupMember
+            .findMany({
+              where: { group_id: group.id, status: 'active', user_id: { not: user.id } },
+              select: { user_id: true },
+              take: 100,
+            })
+            .then((members: Array<{ user_id: string }>) => {
+              for (const m of members) {
+                pushNotificationService
+                  .sendToUser({
+                    recipientUserId: m.user_id,
+                    actorUserId: user.id,
+                    roomId: room_id,
+                    channelId: 'ngopi_community',
+                    title: `${group.name}`,
+                    body: `${savedMessage.sender?.display_name || user.username}: mengirim pesan baru`,
+                    privateFallbackBody: `Pesan baru di ${group.name}`,
+                    data: { routePath: `/chat/${room_id}`, type: 'group_chat', roomId: room_id },
+                    dedupKey: `gmsg:${savedMessage.id}:${m.user_id}`,
+                  })
+                  .catch(() => {});
+              }
+            })
+            .catch(() => {});
+        }
       }
     } catch (error) {
       console.error('Error sending message:', error);

@@ -5,6 +5,7 @@ import { emitBambupediaMembers, handleBambupediaEvents, startBambupediaEcosystem
 import { handleTicketEvents } from './ticket.handler';
 import { setupGameSocket } from '../games/sockets/gameSocket';
 import { prisma } from '../utils/prisma';
+import { pushNotificationService } from '../services/pushNotification.service';
 import crypto from 'crypto';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecret_fallback';
@@ -212,6 +213,25 @@ export const setupSocket = (io: Server) => {
         isVideo: data.isVideo,
         call_id: callId
       });
+
+      pushNotificationService
+        .sendToUser({
+          recipientUserId: recipientId,
+          actorUserId: user.id,
+          roomId: typeof data.room_id === 'string' ? data.room_id : undefined,
+          channelId: 'ngopi_calls',
+          priority: 'high',
+          title: data.isVideo ? 'Panggilan Video Masuk' : 'Panggilan Suara Masuk',
+          body: `${user.username} sedang memanggil Anda di Ngopi`,
+          data: {
+            routePath: data.room_id ? `/call/${data.room_id}` : `/chat/${user.id}`,
+            type: 'incoming_call',
+            callId,
+            callerId: user.id,
+          },
+          dedupKey: `call:${callId}`,
+        })
+        .catch(() => {});
     });
 
     socket.on('answer_call', (data) => {

@@ -8,6 +8,7 @@ import { pointsEconomyService, PREMIUM_CATALOG } from '../services/points.servic
 import { telecomService } from '../services/telecom.service';
 import { PointsManager } from '../utils/pointsManager';
 import { prisma } from '../utils/prisma';
+import { pushNotificationService } from '../services/pushNotification.service';
 
 const router = Router();
 
@@ -250,6 +251,18 @@ router.post('/points/transfer', async (req: Request, res: Response) => {
     );
     PointsManager.setPoints(recipientUser.id, recipientNewBalance, true, true);
     PointsManager.setPoints(recipientUser.username, recipientNewBalance, true, true);
+
+    pushNotificationService
+      .sendToUser({
+        recipientUserId: recipientUser.id,
+        actorUserId: senderId,
+        channelId: 'ngopi_activities',
+        title: 'Transfer Poin Ngopi Diterima',
+        body: `Anda menerima +${amount.toLocaleString('id-ID')} Poin Ngopi dari @${senderUsername || senderId}.`,
+        data: { routePath: '/ngopinomic', type: 'points_transfer', reference },
+        dedupKey: `trf:${reference}`,
+      })
+      .catch(() => {});
 
     res.json({
       success: true,

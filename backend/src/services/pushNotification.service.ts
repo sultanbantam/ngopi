@@ -1,0 +1,300 @@
+import axios from 'axios';
+import { prisma } from '../utils/prisma';
+
+export type NgopiNotificationChannel =
+  | 'ngopi_messages'
+  | 'ngopi_calls'
+  | 'ngopi_community'
+  | 'ngopi_activities'
+  | 'ngopi_system';
+
+export interface PushDispatchPayload {
+  recipientUserId: string;
+  actorUserId?: string;
+  roomId?: string;
+  channelId: NgopiNotificationChannel;
+  title: string;
+  body: string;
+  privateFallbackBody?: string;
+  data?: Record<string, any>;
+  dedupKey?: string;
+  priority?: 'default' | 'normal' | 'high';
+}
+
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const RECENT_DEDUP = new Map<string, number>();
+
+function isValidExpoOrFcmToken(token: string): boolean {
+  const t = String(token || '').trim();
+  if (!t || t.length < 16 || t.length > 512) return false;
+  return (
+    t.startsWith('ExponentPushToken[') ||
+    t.startsWith('ExpoPushToken[') ||
+    /^[A-Za-z0-9:_-]{32,}$/.test(t)
+  );
+}
+
+class PushNotificationService {
+  public async registerDeviceToken(params: {
+    userId: string;
+    token: string;
+    platform?: string;
+    deviceName?: string | null;
+    deviceModel?: string | null;
+    osVersion?: string | null;
+    appVersion?: string | null;
+  }) {
+    const cleanToken = String(params.token || '').trim();
+    if (!isValidExpoOrFcmToken(cleanToken)) {
+      throw new Error('Format push token perangkat tidak valid.');
+    }
+
+    const platform = ['android', 'ios', 'web'].includes(String(params.platform || '').toLowerCase())
+      ? String(params.platform).toLowerCase()
+      : 'android';
+
+    const record = await prisma.devicePushToken.upsert({
+      where: { token: cleanToken },
+      create: {
+        user_id: params.userId,
+        token: cleanToken,
+        platform,
+        device_name: params.deviceName ? String(params.deviceName).slice(0, 120) : null,
+        device_model: params.deviceModel ? String(params.deviceModel).slice(0, 120) : null,
+        os_version: params.osVersion ? String(params.osVersion).slice(0, 60) : null,
+        app_version: params.appVersion ? String(params.appVersion).slice(0, 40) : null,
+        is_active: true,
+        last_seen_at: new Date(),
+      },
+      update: {
+        user_id: params.userId,
+        platform,
+        device_name: params.deviceName ? String(params.deviceName).slice(0, 120) : undefined,
+        device_model: params.deviceModel ? String(params.deviceModel).slice(0, 120) : undefined,
+        os_version: params.osVersion ? String(params.osVersion).slice(0, 60) : undefined,
+        app_version: params.appVersion ? String(params.appVersion).slice(0, 40) : undefined,
+        is_active: true,
+        last_seen_at: new Date(),
+      },
+    });
+
+    return record;
+  }
+
+  public async unregisterDeviceToken(userId: string, token: string): Promise<number> {
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken) return 0;
+
+    const result = await prisma.devicePushToken.updateMany({
+      where: {
+        user_id: userId,
+        token: cleanToken,
+        is_active: true,
+      },
+      data: {
+        is_active: false,
+      },
+    });
+    return result.count;
+  }
+
+  public async getPreferences(userId: string) {
+    const existing = await prisma.notificationPreference.findUnique({
+      where: { user_id: userId },
+    });
+    if (existing) return existing;
+    return prisma.notificationPreference.create({
+      data: { user_id: userId },
+    });
+  }
+
+  public async updatePreferences(
+    userId: string,
+    patch: Partial<{
+      messages_enabled: boolean;
+      calls_enabled: boolean;
+      community_enabled: boolean;
+      activities_enabled: boolean;
+      system_enabled: boolean;
+      show_message_preview: boolean;
+      muted_rooms: string[];
+      blocked_users: string[];
+    }>
+  ) {
+    const current = await this.getPreferences(userId);
+    return prisma.notificationPreference.update({
+      where: { user_id: current.user_id },
+      data: {
+        messages_enabled: patch.messages_enabled ?? current.messages_enabled,
+        calls_enabled: patch.calls_enabled ?? current.calls_enabled,
+        community_enabled: patch.community_enabled ?? current.community_enabled,
+        activities_enabled: patch.activities_enabled ?? current.activities_enabled,
+        system_enabled: patch.system_enabled ?? current.system_enabled,
+        show_message_preview: patch.show_message_preview ?? current.show_message_preview,
+        muted_rooms: Array.isArray(patch.muted_rooms) ? patch.muted_rooms.slice(0, 200) : (current.muted_rooms as any),
+        blocked_users: Array.isArray(patch.blocked_users) ? patch.blocked_users.slice(0, 200) : (current.blocked_users as any),
+      },
+    });
+  }
+
+  private isDuplicate(dedupKey?: string): boolean {
+    if (!dedupKey) return false;
+    const now = Date.now();
+    const prev = RECENT_DEDUP.get(dedupKey);
+    if (prev && now - prev < 10_000) return true;
+    RECENT_DEDUP.set(dedupKey, now);
+    if (RECENT_DEDUP.size > 5000) {
+      for (const [k, ts] of RECENT_DEDUP.entries()) {
+        if (now - ts > 30_000) RECENT_DEDUP.delete(k);
+      }
+    }
+    return false;
+  }
+
+  public async sendToUser(payload: PushDispatchPayload): Promise<{
+    sent: number;
+    skippedReason?: string;
+    errors?: string[];
+  }> {
+    if (!payload.recipientUserId) return { sent: 0, skippedReason: 'missing_recipient' };
+    if (payload.actorUserId && payload.actorUserId === payload.recipientUserId) {
+      return { sent: 0, skippedReason: 'self_notification' };
+    }
+    if (this.isDuplicate(payload.dedupKey)) {
+      return { sent: 0, skippedReason: 'deduplicated' };
+    }
+
+    const prefs = await this.getPreferences(payload.recipientUserId);
+
+    // Check channel preference
+    if (payload.channelId === 'ngopi_messages' && !prefs.messages_enabled) {
+      return { sent: 0, skippedReason: 'messages_disabled' };
+    }
+    if (payload.channelId === 'ngopi_calls' && !prefs.calls_enabled) {
+      return { sent: 0, skippedReason: 'calls_disabled' };
+    }
+    if (payload.channelId === 'ngopi_community' && !prefs.community_enabled) {
+      return { sent: 0, skippedReason: 'community_disabled' };
+    }
+    if (payload.channelId === 'ngopi_activities' && !prefs.activities_enabled) {
+      return { sent: 0, skippedReason: 'activities_disabled' };
+    }
+    if (payload.channelId === 'ngopi_system' && !prefs.system_enabled) {
+      return { sent: 0, skippedReason: 'system_disabled' };
+    }
+
+    const mutedRooms = Array.isArray(prefs.muted_rooms) ? prefs.muted_rooms : [];
+    if (payload.roomId && mutedRooms.includes(payload.roomId)) {
+      return { sent: 0, skippedReason: 'room_muted' };
+    }
+
+    const blockedUsers = Array.isArray(prefs.blocked_users) ? prefs.blocked_users : [];
+    if (payload.actorUserId && blockedUsers.includes(payload.actorUserId)) {
+      return { sent: 0, skippedReason: 'sender_blocked' };
+    }
+
+    const activeTokens = await prisma.devicePushToken.findMany({
+      where: { user_id: payload.recipientUserId, is_active: true },
+      select: { id: true, token: true },
+    });
+
+    if (activeTokens.length === 0) {
+      return { sent: 0, skippedReason: 'no_active_devices' };
+    }
+
+    // Privacy default: hide private chat content on lock screen unless user opted into previews
+    const effectiveBody =
+      payload.privateFallbackBody && !prefs.show_message_preview
+        ? payload.privateFallbackBody
+        : payload.body;
+
+    const expoMessages = activeTokens
+      .filter((t: { id: string; token: string }) => t.token.startsWith('ExponentPushToken[') || t.token.startsWith('ExpoPushToken['))
+      .map((t: { id: string; token: string }) => ({
+        to: t.token,
+        sound: 'default',
+        title: payload.title,
+        body: effectiveBody,
+        channelId: payload.channelId,
+        priority: payload.priority || (payload.channelId === 'ngopi_calls' ? 'high' : 'default'),
+        data: {
+          ...(payload.data || {}),
+          channelId: payload.channelId,
+        },
+      }));
+
+    if (expoMessages.length === 0) {
+      return { sent: 0, skippedReason: 'no_expo_push_tokens' };
+    }
+
+    const errors: string[] = [];
+    let sentCount = 0;
+
+    // Send in batches of 100 per Expo Push API spec
+    for (let i = 0; i < expoMessages.length; i += 100) {
+      const chunk = expoMessages.slice(i, i + 100);
+      try {
+        const res = await axios.post(EXPO_PUSH_URL, chunk, {
+          headers: {
+            Accept: 'application/json',
+            'Accept-Encoding': 'gzip, deflate',
+            'Content-Type': 'application/json',
+            ...(process.env.EXPO_ACCESS_TOKEN
+              ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` }
+              : {}),
+          },
+          timeout: 10000,
+        });
+
+        const tickets = Array.isArray(res.data?.data) ? res.data.data : [];
+        for (let j = 0; j < tickets.length; j++) {
+          const ticket = tickets[j];
+          const targetToken = chunk[j]?.to;
+          if (ticket?.status === 'ok') {
+            sentCount++;
+          } else if (ticket?.status === 'error') {
+            const errCode = ticket?.details?.error;
+            errors.push(String(errCode || ticket?.message || 'expo_push_error'));
+            if (targetToken && (errCode === 'DeviceNotRegistered' || errCode === 'InvalidCredentials')) {
+              await prisma.devicePushToken
+                .updateMany({ where: { token: targetToken }, data: { is_active: false } })
+                .catch(() => {});
+            }
+          }
+        }
+      } catch (err: any) {
+        errors.push(err?.message || 'expo_push_network_error');
+      }
+    }
+
+    return { sent: sentCount, errors: errors.length > 0 ? errors : undefined };
+  }
+
+  public async sendSystemAnnouncement(params: {
+    title: string;
+    body: string;
+    routePath?: string;
+  }): Promise<{ totalUsersTargeted: number; totalSent: number }> {
+    const activeUsers = await prisma.devicePushToken.findMany({
+      where: { is_active: true },
+      distinct: ['user_id'],
+      select: { user_id: true },
+    });
+
+    let totalSent = 0;
+    for (const row of activeUsers) {
+      const res = await this.sendToUser({
+        recipientUserId: row.user_id,
+        channelId: 'ngopi_system',
+        title: params.title,
+        body: params.body,
+        data: { routePath: params.routePath || '/warkop' },
+      });
+      totalSent += res.sent;
+    }
+
+    return { totalUsersTargeted: activeUsers.length, totalSent };
+  }
+}
+
+export const pushNotificationService = new PushNotificationService();

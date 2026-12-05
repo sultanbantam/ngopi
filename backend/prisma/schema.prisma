@@ -1650,5 +1650,44 @@ model LibraryTip {
   @@map("library_tips")
 }
 
+// ============================================================================
+// REAL PUSH NOTIFICATIONS (EXPO PUSH / FCM DEVICE REGISTRY & PREFERENCES)
+// ============================================================================
+
+model DevicePushToken {
+  id           String   @id @default(uuid())
+  user_id      String   @map("user_id")
+  token        String   @unique
+  platform     String   @default("android") // "android" | "ios" | "web"
+  device_name  String?  @map("device_name")
+  device_model String?  @map("device_model")
+  os_version   String?  @map("os_version")
+  app_version  String?  @map("app_version")
+  is_active    Boolean  @default(true) @map("is_active")
+  last_seen_at DateTime @default(now()) @map("last_seen_at")
+  created_at   DateTime @default(now()) @map("created_at")
+  updated_at   DateTime @updatedAt @map("updated_at")
+
+  @@index([user_id, is_active])
+  @@map("device_push_tokens")
+}
+
+model NotificationPreference {
+  id                   String   @id @default(uuid())
+  user_id              String   @unique @map("user_id")
+  messages_enabled     Boolean  @default(true) @map("messages_enabled")
+  calls_enabled        Boolean  @default(true) @map("calls_enabled")
+  community_enabled    Boolean  @default(true) @map("community_enabled")
+  activities_enabled   Boolean  @default(true) @map("activities_enabled")
+  system_enabled       Boolean  @default(true) @map("system_enabled")
+  show_message_preview Boolean  @default(false) @map("show_message_preview")
+  muted_rooms          Json     @default("[]") @map("muted_rooms")
+  blocked_users        Json     @default("[]") @map("blocked_users")
+  updated_at           DateTime @updatedAt @map("updated_at")
+
+  @@map("notification_preferences")
+}
+
+
 
 

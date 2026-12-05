@@ -40,6 +40,7 @@ import cekkesRoutes from './routes/cekkes.routes';
 import greenRoutes from './routes/green.routes';
 import boomboomRoutes from './routes/boomboom.routes';
 import libraryRoutes from './routes/library.routes';
+import notificationRoutes from './routes/notification.routes';
 import { setupSocket } from './sockets';
 import { apiLimiter } from './middleware/rateLimiter';
 import { corsOrigin, encodeJsonResponse, sanitizeRequest } from './middleware/security.middleware';
@@ -140,6 +141,7 @@ app.use('/api/cekkes', cekkesRoutes);
 app.use('/api/green', greenRoutes);
 app.use('/api/boomboom', boomboomRoutes);
 app.use('/api/library', libraryRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Health check endpoint
 app.get('/api/health', (_req, res) => {

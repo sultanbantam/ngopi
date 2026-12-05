@@ -5,6 +5,7 @@ import { requireDbUser } from '../middleware/rbac.middleware';
 import { pointsEconomyService } from '../services/points.service';
 import { PointsManager } from '../utils/pointsManager';
 import { evaluateLiteraryWork } from '../services/libraryEvaluator.service';
+import { pushNotificationService } from '../services/pushNotification.service';
 
 const router = Router();
 
@@ -324,6 +325,18 @@ router.post('/works/:id/tip', verifyJWT, requireDbUser, async (req: Request, res
         data: { total_tip_points: { increment: amount } },
       }),
     ]);
+
+    pushNotificationService
+      .sendToUser({
+        recipientUserId: work.author_id,
+        actorUserId: authUser.id,
+        channelId: 'ngopi_activities',
+        title: 'Apresiasi Karya di Ngopi Pustaka',
+        body: `@${authUser.username || 'Pembaca'} mengirim +${amount.toLocaleString('id-ID')} Poin untuk "${work.title}".`,
+        data: { routePath: '/pustaka', type: 'library_tip', workId },
+        dedupKey: `tip:${ref}`,
+      })
+      .catch(() => {});
 
     return res.json({
       success: true,
