@@ -283,6 +283,43 @@ async function runCallLifecycleAndSafetyTests() {
     assert.strictEqual(failRes.sent, 0);
     assert.ok(failRes.errors && failRes.errors.length > 0);
 
+    // 13. Cold-start incoming call signal recovery, ICE candidate buffering, & expiry guard
+    console.log('13. Cold-start incoming call recovery & expiry guard...');
+    const coldCallPayload = tracker.startCall({
+      callId: 'call_cold_1',
+      callerId: 'user_alice',
+      callerName: 'Alice',
+      recipientId: 'user_bob',
+      roomId: 'room_ab',
+      isVideo: true,
+      signal: { type: 'offer', sdp: 'v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\n' },
+    });
+    assert.ok(
+      String(coldCallPayload.data?.routePath).includes('/call/user_alice?') &&
+        String(coldCallPayload.data?.routePath).includes('isCaller=false') &&
+        String(coldCallPayload.data?.routePath).includes('callId=call_cold_1') &&
+        String(coldCallPayload.data?.routePath).includes('isVideo=true'),
+      'Incoming call push routePath must carry isCaller=false, callId, and isVideo'
+    );
+    tracker.addIceCandidate('call_cold_1', { candidate: 'candidate:1 1 udp 2122260223 192.0.2.1 54321 typ host' });
+
+    // Unauthorized user must not see the call
+    assert.strictEqual(tracker.getIncomingCallForRecipient('call_cold_1', 'user_eve'), null);
+
+    const recovered = tracker.getIncomingCallForRecipient('call_cold_1', 'user_bob');
+    assert.ok(recovered, 'Recipient must recover cold-start incoming call');
+    assert.strictEqual(recovered?.status, 'ringing');
+    assert.strictEqual(recovered?.signal?.type, 'offer');
+    assert.strictEqual(recovered?.iceCandidates.length, 1);
+
+    // Expired call cannot be accepted
+    const session = tracker.getSession('call_cold_1')!;
+    session.expiresAt = Date.now() - 1_000;
+    const expiredCheck = tracker.getIncomingCallForRecipient('call_cold_1', 'user_bob');
+    assert.strictEqual(expiredCheck?.status, 'expired');
+    tracker.acceptCall('call_cold_1');
+    assert.strictEqual(tracker.getSession('call_cold_1')?.status, 'expired');
+
     console.log('ALL_CALL_LIFECYCLE_AND_PUSH_SAFETY_TESTS_PASS');
   } finally {
     (prisma.devicePushToken as any).findMany = origTokenFindMany;

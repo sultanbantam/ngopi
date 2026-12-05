@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, SafeAreaView, Modal, ScrollView } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { socketService } from '../../../src/utils/socket';
+import { API_URL, getStoredToken } from '../../../src/utils/session';
 import * as SecureStore from '../../../src/utils/storage';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 
@@ -53,13 +54,25 @@ const waitForIceGatheringComplete = (peer: RTCPeerConnection) => new Promise<voi
 });
 
 export default function CallScreen() {
-  const { id: partnerId, name, isVideo, isCaller = 'true', incomingSignal, callId } = useLocalSearchParams();
+  const { id: partnerId, name, isVideo, isCaller = 'true', incomingSignal, callId, roomId } = useLocalSearchParams();
   const router = useRouter();
 
   const isVideoCall = isVideo === 'true';
   const caller = isCaller === 'true';
+  const hasInitialSignal = Boolean(incomingSignal);
 
-  const [status, setStatus] = useState(caller ? 'Calling...' : 'Connecting...');
+  const [callPhase, setCallPhase] = useState<'outgoing' | 'incoming_ringing' | 'connecting' | 'connected' | 'ended'>(
+    caller ? 'outgoing' : hasInitialSignal ? 'connecting' : 'incoming_ringing'
+  );
+  const [status, setStatus] = useState(
+    caller
+      ? 'Calling...'
+      : hasInitialSignal
+        ? 'Connecting...'
+        : isVideoCall
+          ? 'Panggilan video masuk'
+          : 'Panggilan suara masuk'
+  );
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   // Call controls state
@@ -84,8 +97,11 @@ export default function CallScreen() {
 
   const peerRef = useRef<any>(null);
   const streamRef = useRef<any>(null);
-  const actualRoomIdRef = useRef<string>('');
+  const actualRoomIdRef = useRef<string>(typeof roomId === 'string' ? roomId : '');
   const pendingCandidates = useRef<any[]>([]);
+  const recoveredSignalRef = useRef<any>(null);
+  const acceptTriggeredRef = useRef(false);
+  const startWebRtcRef = useRef<((overrideSignal?: any) => Promise<void>) | null>(null);
   const hasNavigatedBack = useRef(false);
   const callIdRef = useRef(String(callId || `call-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`));
   const callTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -265,11 +281,11 @@ export default function CallScreen() {
       }, MEDIA_WATCHDOG_INTERVAL_MS);
     };
 
-    const initCall = async () => {
+    const initCall = async (overrideSignal?: any) => {
       let myId = localStorage.getItem('userId') || '';
       if (!myId) myId = (await SecureStore.getItemAsync('userId')) || '';
 
-      const sharedKey = [myId, partnerId].sort().join('-');
+      const sharedKey = actualRoomIdRef.current || [myId, partnerId].sort().join('-');
       actualRoomIdRef.current = sharedKey;
       const socket = await socketService.connect();
       const iceServers = await getIceServers(socket);
@@ -332,6 +348,7 @@ export default function CallScreen() {
             stopOutgoingRingback();
             clearReconnectTimer();
             restartInProgressRef.current = false;
+            setCallPhase('connected');
             setStatus('Terhubung');
             setConnectionHint('');
             restartAttempts = 0;
@@ -389,10 +406,13 @@ export default function CallScreen() {
             }, CALL_TIMEOUT_MS);
           }
         } else {
-          // Receiver logic
-          if (incomingSignal) {
-            const signal = JSON.parse(decodeURIComponent(incomingSignal as string));
-            await peer.setRemoteDescription(new (window as any).RTCSessionDescription(signal));
+          // Receiver logic: use passed incomingSignal or recovered signal from backend
+          const rawSignal =
+            overrideSignal ||
+            recoveredSignalRef.current ||
+            (incomingSignal ? JSON.parse(decodeURIComponent(incomingSignal as string)) : null);
+          if (rawSignal) {
+            await peer.setRemoteDescription(new (window as any).RTCSessionDescription(rawSignal));
             const answer = await peer.createAnswer();
             await peer.setLocalDescription(answer);
             await waitForIceGatheringComplete(peer);
@@ -502,7 +522,8 @@ export default function CallScreen() {
 
     const handleCallEnded = (payload: any) => {
       if (payload?.call_id && String(payload.call_id) !== callIdRef.current) return;
-      setStatus('Call Ended');
+      setCallPhase('ended');
+      setStatus(payload?.reason === 'rejected' ? 'Panggilan ditolak' : 'Call Ended');
       endCall(false);
     };
 
@@ -518,9 +539,50 @@ export default function CallScreen() {
       }
     };
 
+    const recoverIncomingCall = async () => {
+      try {
+        const token = (await getStoredToken()) || localStorage.getItem('token') || '';
+        if (!token || !callIdRef.current) {
+          setCallPhase('ended');
+          setStatus('Sesi login tidak ditemukan');
+          return;
+        }
+        const res = await fetch(`${API_URL}/calls/${encodeURIComponent(callIdRef.current)}/incoming`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!isCallActive) return;
+        if (!res.ok || data?.status !== 'ringing' || !data?.signal) {
+          setCallPhase('ended');
+          setStatus(
+            data?.status === 'rejected'
+              ? 'Panggilan ditolak'
+              : data?.status === 'accepted'
+                ? 'Panggilan sudah dijawab'
+                : 'Panggilan sudah berakhir'
+          );
+          return;
+        }
+        recoveredSignalRef.current = data.signal;
+        if (data.roomId) actualRoomIdRef.current = String(data.roomId);
+        if (Array.isArray(data.iceCandidates)) {
+          data.iceCandidates.forEach((c: any) => pendingCandidates.current.push(c));
+        }
+      } catch {
+        if (!isCallActive) return;
+        setConnectionHint('Gagal memuat detail panggilan. Periksa koneksi internet.');
+      }
+    };
+
+    startWebRtcRef.current = initCall;
+
     const start = async () => {
       await attachSignalingListeners();
-      await initCall();
+      if (caller || hasInitialSignal) {
+        await initCall();
+      } else {
+        await recoverIncomingCall();
+      }
     };
     start();
 
@@ -780,33 +842,121 @@ export default function CallScreen() {
       )}
 
       {/* Bottom Floating Pill Controls */}
-      <View style={styles.bottomControlsContainer}>
-        <View style={styles.controlsPill}>
-          <TouchableOpacity style={styles.controlBtn} onPress={() => setOptionsOpen(true)} accessibilityLabel="Pengaturan panggilan">
-            <Ionicons name="ellipsis-horizontal" size={24} color={coffee.text} />
-          </TouchableOpacity>
+      {callPhase === 'incoming_ringing' ? (
+        <View style={styles.bottomControlsContainer}>
+          <View style={[styles.controlsPill, { gap: 36, paddingHorizontal: 28 }]}>
+            <TouchableOpacity
+              style={[styles.endCallBtn, { backgroundColor: coffee.danger }]}
+              onPress={async () => {
+                if (Platform.OS === 'web' && (window as any).ReactNativeWebView?.postMessage) {
+                  try {
+                    (window as any).ReactNativeWebView.postMessage(JSON.stringify({ type: 'NGOPI_CALL_ENDED' }));
+                  } catch {}
+                }
+                if (socketService.socket) {
+                  socketService.socket.emit('end_call', {
+                    to: partnerId,
+                    room_id: actualRoomIdRef.current || roomId || partnerId,
+                    call_id: callIdRef.current,
+                    reason: 'rejected',
+                    rejected: true,
+                  });
+                }
+                try {
+                  const token = (await getStoredToken()) || localStorage.getItem('token') || '';
+                  if (token && callIdRef.current) {
+                    await fetch(`${API_URL}/calls/${encodeURIComponent(callIdRef.current)}/reject`, {
+                      method: 'POST',
+                      headers: { Authorization: `Bearer ${token}` },
+                    });
+                  }
+                } catch {}
+                setCallPhase('ended');
+                endCall(false);
+              }}
+              accessibilityLabel="Tolak panggilan"
+            >
+              <MaterialIcons name="call-end" size={28} color={coffee.text} />
+            </TouchableOpacity>
 
-          <TouchableOpacity style={styles.controlBtn} onPress={toggleVideo} accessibilityLabel={isCameraOff ? "Nyalakan kamera" : "Matikan kamera"} disabled={!isVideoCall || sharingScreen}>
-            <Ionicons
-              name={isCameraOff ? "videocam-off" : "videocam"}
-              size={24}
-              color={!isVideoCall ? coffee.muted : (isCameraOff ? coffee.text : coffee.text)}
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.controlBtn} onPress={selectAudioOutput} accessibilityLabel="Pilih keluaran suara">
-            <Ionicons name={isSpeaker ? "volume-high" : "volume-medium"} size={24} color={coffee.text} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.controlBtn} onPress={toggleMute} accessibilityLabel={isMuted ? "Nyalakan mikrofon" : "Matikan mikrofon"}>
-            <Ionicons name={isMuted ? "mic-off" : "mic"} size={24} color={isMuted ? coffee.text : coffee.text} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.endCallBtn} onPress={() => endCall(true)}>
-            <MaterialIcons name="call-end" size={28} color={coffee.text} />
+            <TouchableOpacity
+              style={[styles.endCallBtn, { backgroundColor: '#22C55E' }]}
+              onPress={async () => {
+                if (acceptTriggeredRef.current || callPhase !== 'incoming_ringing') return;
+                acceptTriggeredRef.current = true;
+                if (Platform.OS === 'web' && (window as any).ReactNativeWebView?.postMessage) {
+                  try {
+                    (window as any).ReactNativeWebView.postMessage(JSON.stringify({ type: 'NGOPI_CALL_ENDED' }));
+                  } catch {}
+                }
+                setCallPhase('connecting');
+                setStatus('Connecting...');
+                if (!recoveredSignalRef.current) {
+                  try {
+                    const token = (await getStoredToken()) || localStorage.getItem('token') || '';
+                    const res = await fetch(`${API_URL}/calls/${encodeURIComponent(callIdRef.current)}/incoming`, {
+                      headers: { Authorization: `Bearer ${token}` },
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || data?.status !== 'ringing' || !data?.signal) {
+                      setCallPhase('ended');
+                      setStatus('Panggilan sudah berakhir');
+                      return;
+                    }
+                    recoveredSignalRef.current = data.signal;
+                    if (data.roomId) actualRoomIdRef.current = String(data.roomId);
+                    if (Array.isArray(data.iceCandidates)) {
+                      data.iceCandidates.forEach((c: any) => pendingCandidates.current.push(c));
+                    }
+                  } catch {
+                    setCallPhase('ended');
+                    setStatus('Gagal menyambungkan panggilan');
+                    return;
+                  }
+                }
+                await startWebRtcRef.current?.(recoveredSignalRef.current);
+              }}
+              accessibilityLabel="Terima panggilan"
+            >
+              <Ionicons name={isVideoCall ? 'videocam' : 'call'} size={28} color={coffee.text} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : callPhase === 'ended' ? (
+        <View style={styles.bottomControlsContainer}>
+          <TouchableOpacity style={[styles.endCallBtn, { paddingHorizontal: 24, width: 'auto' }]} onPress={() => endCall(false)} accessibilityLabel="Tutup panggilan">
+            <Text style={{ color: coffee.text, fontWeight: 'bold' }}>Tutup</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      ) : (
+        <View style={styles.bottomControlsContainer}>
+          <View style={styles.controlsPill}>
+            <TouchableOpacity style={styles.controlBtn} onPress={() => setOptionsOpen(true)} accessibilityLabel="Pengaturan panggilan">
+              <Ionicons name="ellipsis-horizontal" size={24} color={coffee.text} />
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.controlBtn} onPress={toggleVideo} accessibilityLabel={isCameraOff ? "Nyalakan kamera" : "Matikan kamera"} disabled={!isVideoCall || sharingScreen}>
+              <Ionicons
+                name={isCameraOff ? "videocam-off" : "videocam"}
+                size={24}
+                color={!isVideoCall ? coffee.muted : (isCameraOff ? coffee.text : coffee.text)}
+              />
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.controlBtn} onPress={selectAudioOutput} accessibilityLabel="Pilih keluaran suara">
+              <Ionicons name={isSpeaker ? "volume-high" : "volume-medium"} size={24} color={coffee.text} />
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.controlBtn} onPress={toggleMute} accessibilityLabel={isMuted ? "Nyalakan mikrofon" : "Matikan mikrofon"}>
+              <Ionicons name={isMuted ? "mic-off" : "mic"} size={24} color={isMuted ? coffee.text : coffee.text} />
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.endCallBtn} onPress={() => endCall(true)} accessibilityLabel="Akhiri panggilan">
+              <MaterialIcons name="call-end" size={28} color={coffee.text} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
       <Modal transparent visible={optionsOpen || participantsOpen} animationType="fade" onRequestClose={() => { setOptionsOpen(false); setParticipantsOpen(false); }}>
         <View style={{ flex: 1, backgroundColor: coffee.overlay, justifyContent: 'center', padding: 24 }}>
           <ScrollView style={{ flexGrow: 0, maxHeight: '85%', width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: coffee.surface, borderRadius: 20 }} contentContainerStyle={{ padding: 24, gap: 18 }}>

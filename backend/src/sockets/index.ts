@@ -15,8 +15,18 @@ export interface ActiveCallSession {
   recipientId: string;
   roomId?: string;
   isVideo: boolean;
-  status: 'ringing' | 'accepted' | 'rejected' | 'missed';
+  status: 'ringing' | 'accepted' | 'rejected' | 'missed' | 'expired';
+  signal?: any;
+  iceCandidates: any[];
   createdAt: number;
+  expiresAt: number;
+}
+
+const CALL_RING_TTL_MS = 45_000;
+let activeIoInstance: Server | null = null;
+
+export function getActiveIo(): Server | null {
+  return activeIoInstance;
 }
 
 export class CallNotificationTracker {
@@ -29,6 +39,7 @@ export class CallNotificationTracker {
     recipientId: string;
     roomId?: string;
     isVideo: boolean;
+    signal?: any;
   }): PushDispatchPayload {
     const now = Date.now();
     if (this.sessions.size > 1000) {
@@ -45,9 +56,20 @@ export class CallNotificationTracker {
       roomId: params.roomId,
       isVideo: params.isVideo,
       status: 'ringing',
+      signal: params.signal,
+      iceCandidates: [],
       createdAt: now,
+      expiresAt: now + CALL_RING_TTL_MS,
     };
     this.sessions.set(params.callId, session);
+
+    const query = new URLSearchParams({
+      isCaller: 'false',
+      callId: params.callId,
+      isVideo: params.isVideo ? 'true' : 'false',
+      name: params.callerName,
+      ...(params.roomId ? { roomId: params.roomId } : {}),
+    });
 
     return {
       recipientUserId: params.recipientId,
@@ -60,14 +82,42 @@ export class CallNotificationTracker {
         ? `${params.callerName} mengajak kamu melakukan video call`
         : `${params.callerName} sedang menelepon kamu`,
       data: {
-        routePath: params.roomId ? `/call/${params.roomId}` : `/chat/${params.callerId}`,
+        routePath: `/call/${params.callerId}?${query.toString()}`,
         type: params.isVideo ? 'incoming_video_call' : 'incoming_voice_call',
         callId: params.callId,
         senderId: params.callerId,
         callerId: params.callerId,
+        callerName: params.callerName,
+        isVideo: params.isVideo,
         roomId: params.roomId,
       },
       dedupKey: `call:${params.callId}`,
+    };
+  }
+
+  public addIceCandidate(callId?: string, candidate?: any): void {
+    if (!callId || !candidate) return;
+    const session = this.sessions.get(callId);
+    if (session && session.status === 'ringing' && session.iceCandidates.length < 30) {
+      session.iceCandidates.push(candidate);
+    }
+  }
+
+  public getIncomingCallForRecipient(callId: string, recipientId: string) {
+    const session = this.sessions.get(callId);
+    if (!session || session.recipientId !== recipientId) return null;
+    if (session.status === 'ringing' && Date.now() > session.expiresAt) {
+      session.status = 'expired';
+    }
+    return {
+      callId: session.callId,
+      callerId: session.callerId,
+      callerName: session.callerName,
+      roomId: session.roomId,
+      isVideo: session.isVideo,
+      status: session.status,
+      signal: session.signal || null,
+      iceCandidates: session.iceCandidates,
     };
   }
 
@@ -75,6 +125,10 @@ export class CallNotificationTracker {
     if (!callId) return;
     const session = this.sessions.get(callId);
     if (session && session.status === 'ringing') {
+      if (Date.now() > session.expiresAt) {
+        session.status = 'expired';
+        return;
+      }
       session.status = 'accepted';
     }
   }
@@ -229,6 +283,7 @@ let ioInstance: Server | null = null;
 export const getSocketIO = (): Server | null => ioInstance;
 
 export const setupSocket = (io: Server) => {
+  activeIoInstance = io;
   ioInstance = io;
   const recentCallEvents = new Map<string, number>();
   // Start scheduled ecosystem platform messages and BambooChat usage tips for Bambupedia room
@@ -348,6 +403,7 @@ export const setupSocket = (io: Server) => {
         recipientId,
         roomId,
         isVideo,
+        signal: data.signalData,
       });
       pushNotificationService.sendToUser(callPushPayload).catch(() => {});
     });
@@ -366,11 +422,12 @@ export const setupSocket = (io: Server) => {
     });
 
     socket.on('end_call', (data) => {
-      socket.to(data.to).emit('call_ended', { call_id: data.call_id });
+      const reason = typeof data?.reason === 'string' ? data.reason : undefined;
+      socket.to(data.to).emit('call_ended', { call_id: data.call_id, reason });
       const missedPayload = callNotificationTracker.endCall({
         callId: typeof data?.call_id === 'string' ? data.call_id : undefined,
         endedByUserId: user.id,
-        reason: typeof data?.reason === 'string' ? data.reason : undefined,
+        reason,
         rejected: Boolean(data?.rejected),
       });
       if (missedPayload) {
@@ -379,6 +436,9 @@ export const setupSocket = (io: Server) => {
     });
 
     socket.on('ice_candidate', (data) => {
+      if (typeof data?.call_id === 'string' && data?.candidate) {
+        callNotificationTracker.addIceCandidate(data.call_id, data.candidate);
+      }
       socket.to(data.to).emit('ice_candidate', { candidate: data.candidate, call_id: data.call_id, room_id: data.room_id });
     });
 
