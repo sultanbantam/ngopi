@@ -376,6 +376,7 @@ export default function MainLayout() {
     };
 
     const handleNewMessage = (data: any) => {
+      if (data?.type === 'call') return;
       if (currentUserId && data.sender_id !== currentUserId) {
         const senderName = getSenderName(data);
         showNotification('Ngopi', `${senderName} ${describeMessage(data)}`, {
@@ -579,6 +580,7 @@ export default function MainLayout() {
           to: call.from,
           room_id: call.data.room_id,
           call_id: call.callId,
+          reason: 'rejected',
         });
       }
       finishPendingCall(call.callId, false);

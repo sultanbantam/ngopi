@@ -123,23 +123,39 @@ export const handleChatEvents = (io: Server, socket: Socket, user: { id: string;
         io.to(receiver_id).emit('receive_message', outboundMessage);
         io.to(user.id).emit('receive_message', outboundMessage);
 
-        pushNotificationService
-          .sendToUser({
-            recipientUserId: receiver_id,
-            actorUserId: user.id,
-            roomId: room_id,
-            channelId: 'ngopi_messages',
-            title: `Pesan baru dari ${savedMessage.sender?.display_name || user.username}`,
-            body: type === 'text' ? 'Mengirim pesan terenkripsi' : `Mengirim ${type}`,
-            privateFallbackBody: 'Pesan terenkripsi baru di Ngopi',
-            data: { routePath: `/chat/${user.id}`, type: 'private_chat', senderId: user.id },
-            dedupKey: `msg:${savedMessage.id}`,
-          })
-          .catch(() => {});
+        // Call log messages (type === 'call') are handled by call lifecycle events, not private_message push
+        if (type !== 'call') {
+          const senderName = savedMessage.sender?.display_name || user.username;
+          const previewText =
+            type === 'text' && typeof content === 'string' && content.trim()
+              ? `${senderName}: ${content.trim().slice(0, 100)}`
+              : `${senderName} mengirim ${type === 'audio' ? 'pesan suara' : type === 'image' ? 'gambar' : type === 'document' || type === 'file' ? 'dokumen' : 'pesan pribadi'}`;
+
+          pushNotificationService
+            .sendToUser({
+              recipientUserId: receiver_id,
+              actorUserId: user.id,
+              roomId: room_id,
+              channelId: 'ngopi_messages',
+              title: 'Ngopi',
+              body: previewText,
+              privateFallbackBody: `${senderName} mengirim pesan pribadi`,
+              data: {
+                routePath: `/chat/${user.id}`,
+                type: 'private_message',
+                senderId: user.id,
+                conversationId: room_id,
+                roomId: room_id,
+              },
+              dedupKey: `msg:${savedMessage.id}`,
+            })
+            .catch(() => {});
+        }
       } else {
         io.to(room_id).emit('receive_message', decryptMessageRecord(savedMessage));
 
-        if (group) {
+        if (group && type !== 'call') {
+          const senderName = savedMessage.sender?.display_name || user.username;
           prisma.groupMember
             .findMany({
               where: { group_id: group.id, status: 'active', user_id: { not: user.id } },
@@ -155,9 +171,15 @@ export const handleChatEvents = (io: Server, socket: Socket, user: { id: string;
                     roomId: room_id,
                     channelId: 'ngopi_community',
                     title: `${group.name}`,
-                    body: `${savedMessage.sender?.display_name || user.username}: mengirim pesan baru`,
+                    body: `${senderName}: mengirim pesan baru`,
                     privateFallbackBody: `Pesan baru di ${group.name}`,
-                    data: { routePath: `/chat/${room_id}`, type: 'group_chat', roomId: room_id },
+                    data: {
+                      routePath: `/chat/${room_id}`,
+                      type: 'group_message',
+                      senderId: user.id,
+                      conversationId: room_id,
+                      roomId: room_id,
+                    },
                     dedupKey: `gmsg:${savedMessage.id}:${m.user_id}`,
                   })
                   .catch(() => {});

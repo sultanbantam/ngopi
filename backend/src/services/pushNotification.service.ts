@@ -1,4 +1,5 @@
 import axios from 'axios';
+import crypto from 'crypto';
 import { prisma } from '../utils/prisma';
 
 export type NgopiNotificationChannel =
@@ -22,7 +23,36 @@ export interface PushDispatchPayload {
 }
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const EXPO_RECEIPTS_URL = 'https://exp.host/--/api/v2/push/getReceipts';
 const RECENT_DEDUP = new Map<string, number>();
+
+const ALLOWED_ROUTE_PREFIXES = [
+  '/chat/',
+  '/call/',
+  '/warkop',
+  '/ngopinomic',
+  '/pustaka',
+  '/green',
+  '/contacts',
+  '/help-center',
+  '/mail',
+  '/merchant',
+  '/profile',
+  '/settings',
+];
+
+export function sanitizeRoutePath(routePath?: string | null): string {
+  const raw = String(routePath || '').trim();
+  if (!raw.startsWith('/') || raw.startsWith('//') || raw.includes('://') || raw.includes('\\')) {
+    return '/warkop';
+  }
+  const lower = raw.toLowerCase();
+  if (lower.startsWith('/javascript:') || lower.startsWith('/data:')) {
+    return '/warkop';
+  }
+  const allowed = ALLOWED_ROUTE_PREFIXES.some((prefix) => lower === prefix || lower.startsWith(prefix));
+  return allowed ? raw : '/warkop';
+}
 
 function isValidExpoOrFcmToken(token: string): boolean {
   const t = String(token || '').trim();
@@ -208,6 +238,10 @@ class PushNotificationService {
         ? payload.privateFallbackBody
         : payload.body;
 
+    const safeRoutePath = sanitizeRoutePath(payload.data?.routePath);
+    const eventType = String(payload.data?.type || payload.channelId);
+    const notificationId = crypto.randomUUID();
+
     const expoMessages = activeTokens
       .filter((t: { id: string; token: string }) => t.token.startsWith('ExponentPushToken[') || t.token.startsWith('ExpoPushToken['))
       .map((t: { id: string; token: string }) => ({
@@ -219,7 +253,10 @@ class PushNotificationService {
         priority: payload.priority || (payload.channelId === 'ngopi_calls' ? 'high' : 'default'),
         data: {
           ...(payload.data || {}),
+          routePath: safeRoutePath,
           channelId: payload.channelId,
+          notificationId,
+          type: eventType,
         },
       }));
 
@@ -228,6 +265,7 @@ class PushNotificationService {
     }
 
     const errors: string[] = [];
+    const ticketTokenMap = new Map<string, string>();
     let sentCount = 0;
 
     // Send in batches of 100 per Expo Push API spec
@@ -252,6 +290,9 @@ class PushNotificationService {
           const targetToken = chunk[j]?.to;
           if (ticket?.status === 'ok') {
             sentCount++;
+            if (ticket?.id && targetToken) {
+              ticketTokenMap.set(String(ticket.id), targetToken);
+            }
           } else if (ticket?.status === 'error') {
             const errCode = ticket?.details?.error;
             errors.push(String(errCode || ticket?.message || 'expo_push_error'));
@@ -267,7 +308,91 @@ class PushNotificationService {
       }
     }
 
-    return { sent: sentCount, errors: errors.length > 0 ? errors : undefined };
+    console.info('[Push] Dispatch', {
+      notificationId,
+      recipientUserId: payload.recipientUserId,
+      eventType,
+      targetDeviceCount: expoMessages.length,
+      ticketIds: Array.from(ticketTokenMap.keys()),
+      sentCount,
+      errorCodes: errors.length > 0 ? errors : undefined,
+    });
+
+    if (ticketTokenMap.size > 0) {
+      const timer = setTimeout(() => {
+        this.checkExpoReceipts(notificationId, eventType, payload.recipientUserId, ticketTokenMap).catch(() => {});
+      }, 15_000);
+      if (typeof (timer as any).unref === 'function') {
+        (timer as any).unref();
+      }
+    }
+
+    return {
+      sent: sentCount,
+      errors: errors.length > 0 ? errors : undefined,
+    };
+  }
+
+  public async checkExpoReceipts(
+    notificationId: string,
+    eventType: string,
+    recipientUserId: string,
+    ticketTokenMap: Map<string, string>
+  ): Promise<Record<string, { status: string; errorCode?: string }>> {
+    const ids = Array.from(ticketTokenMap.keys());
+    if (ids.length === 0) return {};
+    const summary: Record<string, { status: string; errorCode?: string }> = {};
+
+    try {
+      const res = await axios.post(
+        EXPO_RECEIPTS_URL,
+        { ids },
+        {
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            ...(process.env.EXPO_ACCESS_TOKEN
+              ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` }
+              : {}),
+          },
+          timeout: 10000,
+        }
+      );
+
+      const receipts = res.data?.data || {};
+      for (const receiptId of ids) {
+        const receipt = receipts[receiptId];
+        if (!receipt) continue;
+        const status = String(receipt.status || 'unknown');
+        const errCode = receipt?.details?.error ? String(receipt.details.error) : undefined;
+        summary[receiptId] = { status, errorCode: errCode };
+
+        if (status === 'error' && errCode) {
+          const targetToken = ticketTokenMap.get(receiptId);
+          if (targetToken && (errCode === 'DeviceNotRegistered' || errCode === 'InvalidCredentials')) {
+            await prisma.devicePushToken
+              .updateMany({ where: { token: targetToken }, data: { is_active: false } })
+              .catch(() => {});
+          }
+        }
+      }
+
+      console.info('[Push] Receipts', {
+        notificationId,
+        recipientUserId,
+        eventType,
+        receipts: summary,
+      });
+    } catch (err: any) {
+      console.warn('[Push] Receipt check failed', {
+        notificationId,
+        recipientUserId,
+        eventType,
+        error: err?.message || 'receipt_fetch_error',
+      });
+    }
+
+    return summary;
   }
 
   public async sendSystemAnnouncement(params: {

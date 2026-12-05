@@ -21,10 +21,45 @@ import { WebView, WebViewNavigation, WebViewMessageEvent } from 'react-native-we
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { coffee } from '../theme/coffee';
+import {
+  configureForegroundNotificationHandler,
+  ensureNgopiNotificationChannels,
+  getNgopiExpoPushToken,
+  registerDevicePushTokenWithBackend,
+  unregisterDevicePushTokenWithBackend,
+} from '../utils/pushNotifications';
 
-const WEB_APP_URL = 'https://ngopi.top';
+const WEB_APP_URL = process.env.EXPO_PUBLIC_WEB_APP_URL || 'https://ngopi.top';
+
+const ALLOWED_DEEP_LINK_PREFIXES = [
+  '/chat/',
+  '/call/',
+  '/warkop',
+  '/ngopinomic',
+  '/pustaka',
+  '/green',
+  '/contacts',
+  '/help-center',
+  '/mail',
+  '/merchant',
+  '/profile',
+  '/settings',
+];
+
+function sanitizeNgopiRoutePath(rawRoute: unknown): string | null {
+  if (typeof rawRoute !== 'string') return null;
+  const trimmed = rawRoute.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('://') || trimmed.includes('\\')) {
+    return null;
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('/javascript:') || lower.startsWith('/data:')) return null;
+  const allowed = ALLOWED_DEEP_LINK_PREFIXES.some((prefix) => lower === prefix || lower.startsWith(prefix));
+  return allowed ? trimmed : '/warkop';
+}
 
 const INJECTED_BRIDGE_JS = `
 (function() {
@@ -158,6 +193,30 @@ const INJECTED_BRIDGE_JS = `
       }
     } catch (err) {}
   }, true);
+  // 6. Sync WebView localStorage auth session with Native Push Token registry
+  try {
+    var lastSyncedToken = '';
+    function syncNgopiAuthSession() {
+      try {
+        var token = window.localStorage ? (window.localStorage.getItem('token') || '') : '';
+        if (token && token !== lastSyncedToken) {
+          lastSyncedToken = token;
+          postToNative({
+            type: 'NGOPI_AUTH_SESSION',
+            token: token,
+            userId: window.localStorage.getItem('userId') || undefined,
+            username: window.localStorage.getItem('username') || undefined
+          });
+        } else if (!token && lastSyncedToken) {
+          lastSyncedToken = '';
+          postToNative({ type: 'NGOPI_AUTH_LOGOUT' });
+        }
+      } catch (e) {}
+    }
+    syncNgopiAuthSession();
+    setInterval(syncNgopiAuthSession, 2000);
+    window.addEventListener('storage', syncNgopiAuthSession);
+  } catch (e) {}
 })();
 true;
 `;
@@ -166,6 +225,11 @@ export default function NgopiWebViewContainer() {
   const insets = useSafeAreaInsets();
   const webViewRef = useRef<WebView>(null);
   const hasLoadedOnceRef = useRef(false);
+  const activeJwtRef = useRef<string>('');
+  const activePushTokenRef = useRef<string>('');
+  const pushPromptedForUserRef = useRef<string>('');
+  const isWebReadyRef = useRef(false);
+  const pendingNotificationRouteRef = useRef<string | null>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isError, setIsError] = useState(false);
@@ -184,8 +248,57 @@ export default function NgopiWebViewContainer() {
     const timer = setTimeout(() => {
       dismissLoading();
     }, 2500);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [dismissLoading]);
+
+  // Configure Ngopi Push Notifications, Channels, Token Refresh, & Deep-Link Tap Handling
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    configureForegroundNotificationHandler();
+    ensureNgopiNotificationChannels().catch(() => {});
+
+    const navigateFromNotification = (response: Notifications.NotificationResponse | null) => {
+      const safeRoute = sanitizeNgopiRoutePath(response?.notification?.request?.content?.data?.routePath);
+      if (!safeRoute) return;
+      const target = `${WEB_APP_URL}${safeRoute}`;
+      if (!isWebReadyRef.current) {
+        pendingNotificationRouteRef.current = target;
+        return;
+      }
+      setCurrentUrl(target);
+      webViewRef.current?.injectJavaScript(`window.location.href = ${JSON.stringify(target)}; true;`);
+    };
+
+    Notifications.getLastNotificationResponseAsync()
+      .then((lastResp) => {
+        if (lastResp) navigateFromNotification(lastResp);
+      })
+      .catch(() => {});
+
+    const tapSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      navigateFromNotification(response);
+    });
+
+    const tokenRefreshSub = Notifications.addPushTokenListener((newTokenObj) => {
+      const nextToken = typeof newTokenObj?.data === 'string' ? newTokenObj.data : '';
+      if (nextToken) {
+        activePushTokenRef.current = nextToken;
+        if (activeJwtRef.current) {
+          registerDevicePushTokenWithBackend({
+            jwtToken: activeJwtRef.current,
+            expoPushToken: nextToken,
+          }).catch(() => {});
+        }
+      }
+    });
+
+    return () => {
+      tapSub.remove();
+      tokenRefreshSub.remove();
+    };
+  }, []);
 
   // Request Android runtime permissions for Camera, Microphone, and Location
   useEffect(() => {
@@ -311,7 +424,41 @@ export default function NgopiWebViewContainer() {
       if (!data || typeof data !== 'object') return;
 
       if (data.type === 'WEB_READY') {
+        isWebReadyRef.current = true;
         dismissLoading();
+        if (pendingNotificationRouteRef.current) {
+          const pendingTarget = pendingNotificationRouteRef.current;
+          pendingNotificationRouteRef.current = null;
+          setCurrentUrl(pendingTarget);
+          webViewRef.current?.injectJavaScript(`window.location.href = ${JSON.stringify(pendingTarget)}; true;`);
+        }
+      } else if (data.type === 'NGOPI_AUTH_SESSION' && typeof data.token === 'string' && data.token) {
+        const jwtToken = data.token;
+        const userKey = String(data.userId || data.username || 'user');
+        activeJwtRef.current = jwtToken;
+        if (Platform.OS !== 'web') {
+          const shouldPrompt = pushPromptedForUserRef.current !== userKey;
+          pushPromptedForUserRef.current = userKey;
+          const expoToken = await getNgopiExpoPushToken(shouldPrompt);
+          if (expoToken) {
+            activePushTokenRef.current = expoToken;
+            await registerDevicePushTokenWithBackend({
+              jwtToken,
+              expoPushToken: expoToken,
+            });
+          }
+        }
+      } else if (data.type === 'NGOPI_AUTH_LOGOUT') {
+        const prevJwt = activeJwtRef.current;
+        const prevToken = activePushTokenRef.current;
+        activeJwtRef.current = '';
+        pushPromptedForUserRef.current = '';
+        if (prevJwt && prevToken) {
+          await unregisterDevicePushTokenWithBackend({
+            jwtToken: prevJwt,
+            expoPushToken: prevToken,
+          });
+        }
       } else if (data.type === 'COPY_CLIPBOARD' && typeof data.text === 'string') {
         await Clipboard.setStringAsync(data.text);
       } else if (data.type === 'NATIVE_SHARE') {
@@ -336,6 +483,10 @@ export default function NgopiWebViewContainer() {
           Alert.alert('Info', 'Tidak dapat membuka tautan ini.');
         });
       } else if (data.type === 'NGOPI_NATIVE_NOTIFY') {
+        if (activePushTokenRef.current) {
+          // Remote Expo Push handles delivery without duplicating foreground notifications
+          return;
+        }
         const mod = NativeModules?.CekkesBackgroundModule;
         if (mod && typeof mod.showPushNotification === 'function') {
           mod.showPushNotification(

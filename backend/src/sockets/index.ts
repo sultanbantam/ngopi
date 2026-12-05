@@ -5,8 +5,131 @@ import { emitBambupediaMembers, handleBambupediaEvents, startBambupediaEcosystem
 import { handleTicketEvents } from './ticket.handler';
 import { setupGameSocket } from '../games/sockets/gameSocket';
 import { prisma } from '../utils/prisma';
-import { pushNotificationService } from '../services/pushNotification.service';
+import { pushNotificationService, PushDispatchPayload } from '../services/pushNotification.service';
 import crypto from 'crypto';
+
+export interface ActiveCallSession {
+  callId: string;
+  callerId: string;
+  callerName: string;
+  recipientId: string;
+  roomId?: string;
+  isVideo: boolean;
+  status: 'ringing' | 'accepted' | 'rejected' | 'missed';
+  createdAt: number;
+}
+
+export class CallNotificationTracker {
+  private sessions = new Map<string, ActiveCallSession>();
+
+  public startCall(params: {
+    callId: string;
+    callerId: string;
+    callerName: string;
+    recipientId: string;
+    roomId?: string;
+    isVideo: boolean;
+  }): PushDispatchPayload {
+    const now = Date.now();
+    if (this.sessions.size > 1000) {
+      for (const [k, s] of this.sessions.entries()) {
+        if (now - s.createdAt > 10 * 60_000) this.sessions.delete(k);
+      }
+    }
+
+    const session: ActiveCallSession = {
+      callId: params.callId,
+      callerId: params.callerId,
+      callerName: params.callerName,
+      recipientId: params.recipientId,
+      roomId: params.roomId,
+      isVideo: params.isVideo,
+      status: 'ringing',
+      createdAt: now,
+    };
+    this.sessions.set(params.callId, session);
+
+    return {
+      recipientUserId: params.recipientId,
+      actorUserId: params.callerId,
+      roomId: params.roomId,
+      channelId: 'ngopi_calls',
+      priority: 'high',
+      title: params.isVideo ? 'Panggilan video masuk' : 'Panggilan suara masuk',
+      body: params.isVideo
+        ? `${params.callerName} mengajak kamu melakukan video call`
+        : `${params.callerName} sedang menelepon kamu`,
+      data: {
+        routePath: params.roomId ? `/call/${params.roomId}` : `/chat/${params.callerId}`,
+        type: params.isVideo ? 'incoming_video_call' : 'incoming_voice_call',
+        callId: params.callId,
+        senderId: params.callerId,
+        callerId: params.callerId,
+        roomId: params.roomId,
+      },
+      dedupKey: `call:${params.callId}`,
+    };
+  }
+
+  public acceptCall(callId?: string): void {
+    if (!callId) return;
+    const session = this.sessions.get(callId);
+    if (session && session.status === 'ringing') {
+      session.status = 'accepted';
+    }
+  }
+
+  public endCall(params: {
+    callId?: string;
+    endedByUserId: string;
+    reason?: string;
+    rejected?: boolean;
+  }): PushDispatchPayload | null {
+    if (!params.callId) return null;
+    const session = this.sessions.get(params.callId);
+    if (!session || session.status !== 'ringing') {
+      return null;
+    }
+
+    const isRejected =
+      params.rejected === true ||
+      params.reason === 'rejected' ||
+      params.endedByUserId === session.recipientId;
+
+    if (isRejected) {
+      session.status = 'rejected';
+      return null;
+    }
+
+    session.status = 'missed';
+    return {
+      recipientUserId: session.recipientId,
+      actorUserId: session.callerId,
+      roomId: session.roomId,
+      channelId: 'ngopi_calls',
+      priority: 'default',
+      title: session.isVideo ? 'Video call tak terjawab' : 'Panggilan tak terjawab',
+      body: session.isVideo
+        ? `${session.callerName} mencoba melakukan video call`
+        : `${session.callerName} mencoba menelepon kamu`,
+      data: {
+        routePath: `/chat/${session.callerId}`,
+        type: session.isVideo ? 'missed_video_call' : 'missed_voice_call',
+        callId: session.callId,
+        senderId: session.callerId,
+        callerId: session.callerId,
+        roomId: session.roomId,
+      },
+      dedupKey: `missed:${session.callId}`,
+    };
+  }
+
+  public getSession(callId: string): ActiveCallSession | undefined {
+    return this.sessions.get(callId);
+  }
+}
+
+export const callNotificationTracker = new CallNotificationTracker();
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecret_fallback';
 const DEFAULT_ICE_SERVERS = [
@@ -204,6 +327,10 @@ export const setupSocket = (io: Server) => {
       if (recentCallEvents.size > 1_000) {
         recentCallEvents.forEach((createdAt, key) => { if (now - createdAt > 10_000) recentCallEvents.delete(key); });
       }
+      const callerName = fullUser?.display_name || user.username;
+      const roomId = typeof data.room_id === 'string' ? data.room_id : undefined;
+      const isVideo = Boolean(data.isVideo);
+
       // Emits to the recipient's personal room
       socket.to(recipientId).emit('call_incoming', {
         signal: data.signalData, 
@@ -214,32 +341,24 @@ export const setupSocket = (io: Server) => {
         call_id: callId
       });
 
-      pushNotificationService
-        .sendToUser({
-          recipientUserId: recipientId,
-          actorUserId: user.id,
-          roomId: typeof data.room_id === 'string' ? data.room_id : undefined,
-          channelId: 'ngopi_calls',
-          priority: 'high',
-          title: data.isVideo ? 'Panggilan Video Masuk' : 'Panggilan Suara Masuk',
-          body: `${user.username} sedang memanggil Anda di Ngopi`,
-          data: {
-            routePath: data.room_id ? `/call/${data.room_id}` : `/chat/${user.id}`,
-            type: 'incoming_call',
-            callId,
-            callerId: user.id,
-          },
-          dedupKey: `call:${callId}`,
-        })
-        .catch(() => {});
+      const callPushPayload = callNotificationTracker.startCall({
+        callId,
+        callerId: user.id,
+        callerName,
+        recipientId,
+        roomId,
+        isVideo,
+      });
+      pushNotificationService.sendToUser(callPushPayload).catch(() => {});
     });
 
     socket.on('answer_call', (data) => {
+      callNotificationTracker.acceptCall(typeof data?.call_id === 'string' ? data.call_id : undefined);
       socket.to(data.to).emit('call_accepted', { signal: data.signal, call_id: data.call_id, room_id: data.room_id });
     });
 
     socket.on('restart_call', (data) => {
-      socket.to(data.to).emit('call_restart_offer', { signal: data.signal, call_id: data.call_id, room_id: data.room_id });
+      socket.to(data.to).emit('call_restart_offer', { signal: data.signal, call_id: data.call_id, room_id: data.call_id ? data.room_id : data.room_id });
     });
 
     socket.on('answer_restart_call', (data) => {
@@ -248,6 +367,15 @@ export const setupSocket = (io: Server) => {
 
     socket.on('end_call', (data) => {
       socket.to(data.to).emit('call_ended', { call_id: data.call_id });
+      const missedPayload = callNotificationTracker.endCall({
+        callId: typeof data?.call_id === 'string' ? data.call_id : undefined,
+        endedByUserId: user.id,
+        reason: typeof data?.reason === 'string' ? data.reason : undefined,
+        rejected: Boolean(data?.rejected),
+      });
+      if (missedPayload) {
+        pushNotificationService.sendToUser(missedPayload).catch(() => {});
+      }
     });
 
     socket.on('ice_candidate', (data) => {
