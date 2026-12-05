@@ -5,6 +5,21 @@ import { EncryptionService } from '../services/encryption.service';
 import { moderationService } from '../services/moderation.service';
 import { pushNotificationService } from '../services/pushNotification.service';
 
+const UUID_PAIR_RE =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+export function resolvePrivateRecipientId(senderId: string, roomId: string, rawReceiverId?: string): string | null {
+  const candidate = String(rawReceiverId || '').trim();
+  if (candidate && !UUID_PAIR_RE.test(candidate)) return candidate;
+  const pairMatch = UUID_PAIR_RE.exec(candidate) || UUID_PAIR_RE.exec(String(roomId || '').trim());
+  if (pairMatch) {
+    const [, u1, u2] = pairMatch;
+    if (u1.toLowerCase() === senderId.toLowerCase()) return u2;
+    if (u2.toLowerCase() === senderId.toLowerCase()) return u1;
+  }
+  return null;
+}
+
 const getSenderSelect = () => ({
   id: true,
   username: true,
@@ -118,22 +133,28 @@ export const handleChatEvents = (io: Server, socket: Socket, user: { id: string;
         }
       });
 
-      if (receiver_id) {
+      const resolvedReceiverId = !group ? resolvePrivateRecipientId(user.id, room_id, receiver_id) : null;
+
+      if (resolvedReceiverId) {
         const outboundMessage = decryptMessageRecord(savedMessage);
-        io.to(receiver_id).emit('receive_message', outboundMessage);
+        io.to(resolvedReceiverId).emit('receive_message', outboundMessage);
         io.to(user.id).emit('receive_message', outboundMessage);
 
         // Call log messages (type === 'call') are handled by call lifecycle events, not private_message push
         if (type !== 'call') {
           const senderName = savedMessage.sender?.display_name || user.username;
+          const trimmedContent = typeof content === 'string' ? content.trim() : '';
+          const isEncryptedPayload = trimmedContent.startsWith('nacl:') || trimmedContent.startsWith('U2FsdGVkX1');
           const previewText =
-            type === 'text' && typeof content === 'string' && content.trim()
-              ? `${senderName}: ${content.trim().slice(0, 100)}`
-              : `${senderName} mengirim ${type === 'audio' ? 'pesan suara' : type === 'image' ? 'gambar' : type === 'document' || type === 'file' ? 'dokumen' : 'pesan pribadi'}`;
+            type === 'text' && trimmedContent && !isEncryptedPayload
+              ? `${senderName}: ${trimmedContent.slice(0, 100)}`
+              : type === 'text'
+                ? `${senderName} mengirim pesan pribadi`
+                : `${senderName} mengirim ${type === 'audio' ? 'pesan suara' : type === 'image' ? 'gambar' : type === 'document' || type === 'file' ? 'dokumen' : 'pesan pribadi'}`;
 
           pushNotificationService
             .sendToUser({
-              recipientUserId: receiver_id,
+              recipientUserId: resolvedReceiverId,
               actorUserId: user.id,
               roomId: room_id,
               channelId: 'ngopi_messages',
@@ -141,7 +162,7 @@ export const handleChatEvents = (io: Server, socket: Socket, user: { id: string;
               body: previewText,
               privateFallbackBody: `${senderName} mengirim pesan pribadi`,
               data: {
-                routePath: `/chat/${user.id}`,
+                routePath: `/chat/${user.id}?name=${encodeURIComponent(senderName)}`,
                 type: 'private_message',
                 senderId: user.id,
                 conversationId: room_id,
@@ -174,7 +195,7 @@ export const handleChatEvents = (io: Server, socket: Socket, user: { id: string;
                     body: `${senderName}: mengirim pesan baru`,
                     privateFallbackBody: `Pesan baru di ${group.name}`,
                     data: {
-                      routePath: `/chat/${room_id}`,
+                      routePath: `/chat/${room_id}?type=group&name=${encodeURIComponent(group.name)}`,
                       type: 'group_message',
                       senderId: user.id,
                       conversationId: room_id,

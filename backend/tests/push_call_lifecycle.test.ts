@@ -3,6 +3,7 @@ import axios from 'axios';
 import { prisma } from '../src/utils/prisma';
 import { pushNotificationService, sanitizeRoutePath } from '../src/services/pushNotification.service';
 import { CallNotificationTracker } from '../src/sockets/index';
+import { resolvePrivateRecipientId } from '../src/sockets/chat.handler';
 
 async function runCallLifecycleAndSafetyTests() {
   const tracker = new CallNotificationTracker();
@@ -319,6 +320,45 @@ async function runCallLifecycleAndSafetyTests() {
     assert.strictEqual(expiredCheck?.status, 'expired');
     tracker.acceptCall('call_cold_1');
     assert.strictEqual(tracker.getSession('call_cold_1')?.status, 'expired');
+
+    // 14. Combined room_id receiver resolution & guard + multi-device logout isolation
+    console.log('14. Combined room_id resolution & multi-device logout isolation...');
+    simulateExpoDown = false;
+    const u1 = '8c07f1ea-9ddf-4ce6-8643-7141d9401555';
+    const u2 = 'b7f81e94-eeda-42e5-8790-445b78622b87';
+    assert.strictEqual(resolvePrivateRecipientId(u1, `${u1}-${u2}`, `${u1}-${u2}`), u2);
+    assert.strictEqual(resolvePrivateRecipientId(u2, `${u1}-${u2}`, undefined), u1);
+    const badCombined = await pushNotificationService.sendToUser({
+      recipientUserId: `${u1}-${u2}`,
+      actorUserId: u1,
+      channelId: 'ngopi_messages',
+      title: 'Ngopi',
+      body: 'Test',
+    });
+    assert.strictEqual(badCombined.skippedReason, 'invalid_combined_recipient');
+
+    // Preview enabled shows plaintext
+    prefs.set('user_bob', {
+      ...(await prisma.notificationPreference.create({ data: { user_id: 'user_bob' } })),
+      show_message_preview: true,
+    });
+    tokens.set('dev_preview', {
+      id: 'dev_preview',
+      user_id: 'user_bob',
+      token: 'ExponentPushToken[BOB_PREVIEW_123456]',
+      is_active: true,
+    });
+    const prevCount = sentBatches.length;
+    await pushNotificationService.sendToUser({
+      recipientUserId: 'user_bob',
+      actorUserId: 'user_alice',
+      channelId: 'ngopi_messages',
+      title: 'Ngopi',
+      body: 'Alice: Kopi siap!',
+      privateFallbackBody: 'Alice mengirim pesan pribadi',
+      data: { type: 'private_message', routePath: '/chat/user_alice' },
+    });
+    assert.strictEqual(sentBatches[prevCount].body, 'Alice: Kopi siap!');
 
     console.log('ALL_CALL_LIFECYCLE_AND_PUSH_SAFETY_TESTS_PASS');
   } finally {

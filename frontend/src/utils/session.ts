@@ -48,7 +48,34 @@ const decodeJwtPayload = (token: string): { exp?: number } | null => {
 
 export const getStoredToken = () => getStorageValue('token');
 export const getStoredRefreshToken = () => getStorageValue('refresh_token');
-export const setStoredToken = (token: string) => setStorageValue('token', token);
+
+let lastPostedNativeToken = '';
+const notifyNativeWebViewSession = (token: string) => {
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    (window as any).ReactNativeWebView?.postMessage &&
+    token &&
+    token !== lastPostedNativeToken
+  ) {
+    lastPostedNativeToken = token;
+    try {
+      (window as any).ReactNativeWebView.postMessage(
+        JSON.stringify({
+          type: 'NGOPI_AUTH_SESSION',
+          token,
+          userId: window.localStorage?.getItem('userId') || undefined,
+          username: window.localStorage?.getItem('username') || undefined,
+        })
+      );
+    } catch {}
+  }
+};
+
+export const setStoredToken = async (token: string) => {
+  await setStorageValue('token', token);
+  notifyNativeWebViewSession(token);
+};
 export const getLastRefreshFailureReason = () => lastRefreshFailureReason;
 
 export const setStoredRefreshToken = async (refreshToken?: string | null) => {
@@ -118,16 +145,31 @@ export const getValidAccessToken = async () => {
   const token = await getStoredToken();
   if (token && !isAccessTokenExpiring(token)) {
     lastRefreshFailureReason = 'none';
+    notifyNativeWebViewSession(token);
     return token;
   }
 
   const refreshedToken = await refreshAccessToken(Boolean(token));
-  if (refreshedToken) return refreshedToken;
+  if (refreshedToken) {
+    notifyNativeWebViewSession(refreshedToken);
+    return refreshedToken;
+  }
 
+  if (token) notifyNativeWebViewSession(token);
   return token || '';
 };
 
 export const clearStoredSession = async () => {
+  lastPostedNativeToken = '';
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    (window as any).ReactNativeWebView?.postMessage
+  ) {
+    try {
+      (window as any).ReactNativeWebView.postMessage(JSON.stringify({ type: 'NGOPI_AUTH_LOGOUT' }));
+    } catch {}
+  }
   await Promise.all(SESSION_KEYS.map((key) => deleteStorageValue(key)));
   lastRefreshFailureAt = 0;
   lastRefreshFailureReason = 'none';

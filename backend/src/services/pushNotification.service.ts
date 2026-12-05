@@ -187,6 +187,9 @@ class PushNotificationService {
     errors?: string[];
   }> {
     if (!payload.recipientUserId) return { sent: 0, skippedReason: 'missing_recipient' };
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{8}-/i.test(payload.recipientUserId)) {
+      return { sent: 0, skippedReason: 'invalid_combined_recipient' };
+    }
     if (payload.actorUserId && payload.actorUserId === payload.recipientUserId) {
       return { sent: 0, skippedReason: 'self_notification' };
     }
