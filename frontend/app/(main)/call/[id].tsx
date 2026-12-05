@@ -4,6 +4,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Platform, SafeAreaView, Modal
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { socketService } from '../../../src/utils/socket';
 import { API_URL, getStoredToken } from '../../../src/utils/session';
+import { decodeSignalParam, normalizeAndValidateSdp, serializeSessionDescription } from '../../../src/utils/sdp';
 import * as SecureStore from '../../../src/utils/storage';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 
@@ -391,9 +392,13 @@ export default function CallScreen() {
           await waitForIceGatheringComplete(peer);
 
           if (socket) {
+            const plainOffer = serializeSessionDescription(peer.localDescription);
+            if (!plainOffer) {
+              throw new Error('Gagal menghasilkan SDP offer yang valid.');
+            }
             socket.emit('call_user', {
               userToCall: partnerId,
-              signalData: peer.localDescription,
+              signalData: plainOffer,
               from: myId,
               name: localStorage.getItem('username'),
               room_id: sharedKey,
@@ -410,31 +415,35 @@ export default function CallScreen() {
           const rawSignal =
             overrideSignal ||
             recoveredSignalRef.current ||
-            (incomingSignal ? JSON.parse(decodeURIComponent(incomingSignal as string)) : null);
-          if (rawSignal) {
-            await peer.setRemoteDescription(new (window as any).RTCSessionDescription(rawSignal));
-            const answer = await peer.createAnswer();
-            await peer.setLocalDescription(answer);
-            await waitForIceGatheringComplete(peer);
+            (incomingSignal ? decodeSignalParam(incomingSignal) : null);
+          const validatedOffer = normalizeAndValidateSdp(rawSignal, 'offer');
+          if (!validatedOffer.ok) {
+            throw new Error(validatedOffer.error || 'Sinyal panggilan masuk tidak tersedia. Minta penelepon mencoba lagi.');
+          }
+          await peer.setRemoteDescription(new (window as any).RTCSessionDescription(validatedOffer.description));
+          const answer = await peer.createAnswer();
+          await peer.setLocalDescription(answer);
+          await waitForIceGatheringComplete(peer);
 
-            // Process pending candidates if any
-            pendingCandidates.current.forEach(c => {
-               peer.addIceCandidate(new (window as any).RTCIceCandidate(c)).catch((e:any) => console.error(e));
-            });
-            pendingCandidates.current = [];
+          // Process pending candidates only after remoteDescription is set
+          pendingCandidates.current.forEach(c => {
+            peer.addIceCandidate(new (window as any).RTCIceCandidate(c)).catch((e: any) => console.error(e));
+          });
+          pendingCandidates.current = [];
 
-            if (socket) {
-              socket.emit('answer_call', {
-                signal: peer.localDescription,
-                to: partnerId,
-                room_id: sharedKey,
-                call_id: callIdRef.current
-              });
-              signalingReady = true;
-              flushLocalCandidates();
+          if (socket) {
+            const plainAnswer = serializeSessionDescription(peer.localDescription);
+            if (!plainAnswer) {
+              throw new Error('Gagal menghasilkan SDP answer yang valid.');
             }
-          } else {
-            throw new Error('Sinyal panggilan masuk tidak tersedia. Minta penelepon mencoba lagi.');
+            socket.emit('answer_call', {
+              signal: plainAnswer,
+              to: partnerId,
+              room_id: sharedKey,
+              call_id: callIdRef.current
+            });
+            signalingReady = true;
+            flushLocalCandidates();
           }
         }
       } catch (err) {
@@ -453,11 +462,16 @@ export default function CallScreen() {
       stopOutgoingRingback();
       if (callTimeoutRef.current) clearTimeout(callTimeoutRef.current);
       callTimeoutRef.current = null;
-      const signal = payload?.signal || payload;
+      const validatedAnswer = normalizeAndValidateSdp(payload?.signal || payload, 'answer');
+      if (!validatedAnswer.ok) {
+        setStatus('Jawaban panggilan tidak valid');
+        setConnectionHint(validatedAnswer.error);
+        return;
+      }
       setStatus('Connecting...');
       if (peerRef.current && caller) {
         try {
-          await peerRef.current.setRemoteDescription(new (window as any).RTCSessionDescription(signal));
+          await peerRef.current.setRemoteDescription(new (window as any).RTCSessionDescription(validatedAnswer.description));
         } catch (error) {
           setStatus('Jawaban panggilan gagal diproses');
           setConnectionHint('Tutup panggilan lalu coba kembali.');

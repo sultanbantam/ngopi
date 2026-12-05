@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { prisma } from '../utils/prisma';
 import { getBmcBalance } from '../utils/blockchain';
+import { pushNotificationService } from '../services/pushNotification.service';
 
 const normalizeMinBmcBalance = (value: unknown) => {
   const parsed = Number.parseFloat(String(value ?? 0));
@@ -356,6 +357,25 @@ export const addGroupMember = async (req: Request, res: Response): Promise<void>
       update: { status: 'active', role: role === 'admin' ? 'admin' : 'member', invited_by: actorId }
     });
 
+    const grp = await prisma.group.findUnique({ where: { id: groupId }, select: { name: true } }).catch(() => null);
+    pushNotificationService
+      .sendToUser({
+        recipientUserId: userId,
+        actorUserId: actorId,
+        roomId: groupId,
+        channelId: 'ngopi_community',
+        category: 'community',
+        title: 'Undangan Warkop Baru ☕',
+        body: `Anda telah ditambahkan ke grup "${grp?.name || 'Warkop Ngopi'}".`,
+        data: {
+          routePath: `/chat/${groupId}?type=group&name=${encodeURIComponent(grp?.name || 'Warkop')}`,
+          type: 'community_group_added',
+          roomId: groupId,
+        },
+        dedupKey: `grp-add:${groupId}:${userId}`,
+      })
+      .catch(() => {});
+
     res.status(200).json(member);
   } catch (error) {
     console.error('Add group member error:', error);
@@ -376,6 +396,24 @@ export const approveGroupMember = async (req: Request, res: Response): Promise<v
       where: { group_id_user_id: { group_id: groupId, user_id: userId } },
       data: { status: 'active' }
     });
+    const grp = await prisma.group.findUnique({ where: { id: groupId }, select: { name: true } }).catch(() => null);
+    pushNotificationService
+      .sendToUser({
+        recipientUserId: userId,
+        actorUserId: actorId,
+        roomId: groupId,
+        channelId: 'ngopi_community',
+        category: 'community',
+        title: 'Permintaan Gabung Warkop Disetujui',
+        body: `Anda resmi bergabung di "${grp?.name || 'Warkop Ngopi'}".`,
+        data: {
+          routePath: `/chat/${groupId}?type=group&name=${encodeURIComponent(grp?.name || 'Warkop')}`,
+          type: 'community_group_approved',
+          roomId: groupId,
+        },
+        dedupKey: `grp-app:${groupId}:${userId}`,
+      })
+      .catch(() => {});
     res.status(200).json(member);
   } catch (error) {
     console.error('Approve group member error:', error);

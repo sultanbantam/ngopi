@@ -229,6 +229,18 @@ router.post('/submissions', verifyJWT, async (req: AuthRequest, res: Response) =
       evidences: Array.isArray(evidences) ? evidences : [],
     });
 
+    pushNotificationService
+      .sendToUser({
+        recipientUserId: userId,
+        channelId: 'ngopi_activities',
+        category: 'green',
+        title: 'Laporan Ngopi Green Terkirim 🌱',
+        body: `Aktivitas "${String(title || '').slice(0, 60)}" berhasil dikirim dan sedang menunggu verifikasi.`,
+        data: { routePath: '/green', type: 'green_submission_created', submissionId: (submission as any)?.id },
+        dedupKey: `green-sub:${(submission as any)?.id || userId}`,
+      })
+      .catch(() => {});
+
     return res.status(201).json({ ok: true, submission });
   } catch (err: any) {
     return res.status(400).json({ error: err?.message || 'Failed to submit activity' });

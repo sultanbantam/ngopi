@@ -6,6 +6,7 @@ import { requireDbRole } from '../middleware/rbac.middleware';
 import { prisma } from '../utils/prisma';
 import { pointsEconomyService } from '../services/points.service';
 import { telecomService } from '../services/telecom.service';
+import { pushNotificationService } from '../services/pushNotification.service';
 import {
   earnPoints,
   ensureUserIdentity,
@@ -358,6 +359,18 @@ router.post('/points/claim', async (req: AuthRequest, res: Response): Promise<vo
         metadata: { date: today, streak: streakResult.streak, source: 'ekonomi_ngopi_streak' },
       })
     );
+
+    pushNotificationService
+      .sendToUser({
+        recipientUserId: user.id,
+        channelId: 'ngopi_activities',
+        category: 'ngopinomic',
+        title: 'Check-in Harian Ngopi Berhasil ☕',
+        body: `Anda mendapatkan +${streakResult.pointsAdded} Poin Ngopi (Streak hari ke-${streakResult.streak}).`,
+        data: { routePath: '/ngopinomic', type: 'points_claim', streak: streakResult.streak },
+        dedupKey: `checkin-award:${user.id}:${today}`,
+      })
+      .catch(() => {});
 
     res.status(200).json({
       success: true,

@@ -1,6 +1,7 @@
 import { Request, Response, Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { EventService } from '../services/event.service';
+import { pushNotificationService } from '../services/pushNotification.service';
 
 const router = Router();
 
@@ -93,6 +94,25 @@ router.post('/:id/start', async (req: Request, res: Response) => {
   const result = await EventService.startEvent(req.params.id, user.id);
   if (!result.success) {
     return res.status(400).json({ success: false, error: result.error });
+  }
+  const participants: string[] = Array.isArray((result.event as any)?.participants)
+    ? (result.event as any).participants
+    : [];
+  for (const pid of participants) {
+    if (pid && pid !== user.id) {
+      pushNotificationService
+        .sendToUser({
+          recipientUserId: pid,
+          actorUserId: user.id,
+          channelId: 'ngopi_community',
+          category: 'community',
+          title: 'Event Warkop Dimulai 🎮',
+          body: `${(result.event as any)?.title || 'Event komunitas'} sudah dimulai! Ketuk untuk bergabung.`,
+          data: { routePath: '/warkop', type: 'community_event_started', eventId: req.params.id },
+          dedupKey: `evt-start:${req.params.id}:${pid}`,
+        })
+        .catch(() => {});
+    }
   }
   res.status(200).json({ success: true, tableId: result.tableId, event: result.event });
 });

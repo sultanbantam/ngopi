@@ -1673,19 +1673,43 @@ model DevicePushToken {
 }
 
 model NotificationPreference {
-  id                   String   @id @default(uuid())
-  user_id              String   @unique @map("user_id")
-  messages_enabled     Boolean  @default(true) @map("messages_enabled")
-  calls_enabled        Boolean  @default(true) @map("calls_enabled")
-  community_enabled    Boolean  @default(true) @map("community_enabled")
-  activities_enabled   Boolean  @default(true) @map("activities_enabled")
-  system_enabled       Boolean  @default(true) @map("system_enabled")
-  show_message_preview Boolean  @default(false) @map("show_message_preview")
-  muted_rooms          Json     @default("[]") @map("muted_rooms")
-  blocked_users        Json     @default("[]") @map("blocked_users")
-  updated_at           DateTime @updatedAt @map("updated_at")
+  id                        String   @id @default(uuid())
+  user_id                   String   @unique @map("user_id")
+  messages_enabled          Boolean  @default(true) @map("messages_enabled")
+  calls_enabled             Boolean  @default(true) @map("calls_enabled")
+  community_enabled         Boolean  @default(true) @map("community_enabled")
+  activities_enabled        Boolean  @default(true) @map("activities_enabled")
+  system_enabled            Boolean  @default(true) @map("system_enabled")
+  show_message_preview      Boolean  @default(false) @map("show_message_preview")
+  muted_rooms               Json     @default("[]") @map("muted_rooms")
+  blocked_users             Json     @default("[]") @map("blocked_users")
+  checkin_reminder_enabled  Boolean  @default(true) @map("checkin_reminder_enabled")
+  checkin_reminder_time     String   @default("09:00") @map("checkin_reminder_time")
+  checkin_reminder_timezone String   @default("Asia/Jakarta") @map("checkin_reminder_timezone")
+  last_checkin_reminder_date String? @map("last_checkin_reminder_date")
+  updated_at                DateTime @updatedAt @map("updated_at")
 
   @@map("notification_preferences")
+}
+
+model NotificationItem {
+  id         String    @id @default(uuid())
+  user_id    String    @map("user_id")
+  category   String    @default("system") // communication | ngopinomic | green | pustaka | community | system
+  event_type String    @map("event_type")
+  channel_id String    @map("channel_id")
+  title      String
+  body       String
+  route_path String    @default("/warkop") @map("route_path")
+  metadata   Json      @default("{}")
+  dedup_key  String?   @map("dedup_key")
+  is_read    Boolean   @default(false) @map("is_read")
+  read_at    DateTime? @map("read_at")
+  created_at DateTime  @default(now()) @map("created_at")
+
+  @@index([user_id, is_read, created_at])
+  @@index([user_id, created_at])
+  @@map("notification_items")
 }
 
 

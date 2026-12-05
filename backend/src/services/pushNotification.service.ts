@@ -14,12 +14,31 @@ export interface PushDispatchPayload {
   actorUserId?: string;
   roomId?: string;
   channelId: NgopiNotificationChannel;
+  category?: 'communication' | 'ngopinomic' | 'green' | 'pustaka' | 'community' | 'system';
+  persistInbox?: boolean;
   title: string;
   body: string;
   privateFallbackBody?: string;
   data?: Record<string, any>;
   dedupKey?: string;
   priority?: 'default' | 'normal' | 'high';
+}
+
+function inferNotificationCategory(
+  channelId: NgopiNotificationChannel,
+  eventType: string,
+  explicit?: PushDispatchPayload['category']
+): string {
+  if (explicit) return explicit;
+  if (eventType.startsWith('green_')) return 'green';
+  if (eventType.startsWith('library_') || eventType.startsWith('pustaka_')) return 'pustaka';
+  if (eventType.startsWith('points_') || eventType.startsWith('ngopinomic_') || eventType === 'checkin_reminder') {
+    return 'ngopinomic';
+  }
+  if (channelId === 'ngopi_messages' || channelId === 'ngopi_calls') return 'communication';
+  if (channelId === 'ngopi_community') return 'community';
+  if (channelId === 'ngopi_activities') return 'ngopinomic';
+  return 'system';
 }
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -149,9 +168,21 @@ class PushNotificationService {
       show_message_preview: boolean;
       muted_rooms: string[];
       blocked_users: string[];
+      checkin_reminder_enabled: boolean;
+      checkin_reminder_time: string;
+      checkin_reminder_timezone: string;
     }>
   ) {
     const current = await this.getPreferences(userId);
+    const cleanTime =
+      typeof patch.checkin_reminder_time === 'string' && /^\d{2}:\d{2}$/.test(patch.checkin_reminder_time.trim())
+        ? patch.checkin_reminder_time.trim()
+        : (current as any).checkin_reminder_time || '09:00';
+    const cleanTz =
+      typeof patch.checkin_reminder_timezone === 'string' && patch.checkin_reminder_timezone.trim()
+        ? patch.checkin_reminder_timezone.trim().slice(0, 64)
+        : (current as any).checkin_reminder_timezone || 'Asia/Jakarta';
+
     return prisma.notificationPreference.update({
       where: { user_id: current.user_id },
       data: {
@@ -163,8 +194,43 @@ class PushNotificationService {
         show_message_preview: patch.show_message_preview ?? current.show_message_preview,
         muted_rooms: Array.isArray(patch.muted_rooms) ? patch.muted_rooms.slice(0, 200) : (current.muted_rooms as any),
         blocked_users: Array.isArray(patch.blocked_users) ? patch.blocked_users.slice(0, 200) : (current.blocked_users as any),
+        checkin_reminder_enabled:
+          patch.checkin_reminder_enabled ?? (current as any).checkin_reminder_enabled ?? true,
+        checkin_reminder_time: cleanTime,
+        checkin_reminder_timezone: cleanTz,
       },
     });
+  }
+
+  public async getInbox(userId: string, limit = 50) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+    const [items, unreadCount] = await Promise.all([
+      prisma.notificationItem.findMany({
+        where: { user_id: userId },
+        orderBy: { created_at: 'desc' },
+        take: safeLimit,
+      }),
+      prisma.notificationItem.count({
+        where: { user_id: userId, is_read: false },
+      }),
+    ]);
+    return { items, unreadCount };
+  }
+
+  public async markInboxItemRead(userId: string, itemId: string) {
+    const res = await prisma.notificationItem.updateMany({
+      where: { id: itemId, user_id: userId, is_read: false },
+      data: { is_read: true, read_at: new Date() },
+    });
+    return res.count;
+  }
+
+  public async markAllInboxRead(userId: string) {
+    const res = await prisma.notificationItem.updateMany({
+      where: { user_id: userId, is_read: false },
+      data: { is_read: true, read_at: new Date() },
+    });
+    return res.count;
   }
 
   private isDuplicate(dedupKey?: string): boolean {
@@ -226,6 +292,46 @@ class PushNotificationService {
       return { sent: 0, skippedReason: 'sender_blocked' };
     }
 
+    const safeRoutePath = sanitizeRoutePath(payload.data?.routePath);
+    const eventType = String(payload.data?.type || payload.channelId);
+    const notificationId = crypto.randomUUID();
+    const category = inferNotificationCategory(payload.channelId, eventType, payload.category);
+
+    // Privacy default: hide private chat content on lock screen unless user opted into previews
+    const effectiveBody =
+      payload.privateFallbackBody && !prefs.show_message_preview
+        ? payload.privateFallbackBody
+        : payload.body;
+
+    // Persist to Notification Inbox from the exact same event (skip transient incoming call ringing)
+    const shouldPersistInbox =
+      payload.persistInbox !== undefined
+        ? payload.persistInbox
+        : eventType !== 'incoming_voice_call' && eventType !== 'incoming_video_call';
+
+    if (shouldPersistInbox && (prisma as any).notificationItem?.create) {
+      await (prisma as any).notificationItem
+        .create({
+          data: {
+            id: notificationId,
+            user_id: payload.recipientUserId,
+            category,
+            event_type: eventType,
+            channel_id: payload.channelId,
+            title: payload.title,
+            body: effectiveBody,
+            route_path: safeRoutePath,
+            metadata: {
+              ...(payload.data || {}),
+              routePath: safeRoutePath,
+              type: eventType,
+            },
+            dedup_key: payload.dedupKey || null,
+          },
+        })
+        .catch(() => {});
+    }
+
     const activeTokens = await prisma.devicePushToken.findMany({
       where: { user_id: payload.recipientUserId, is_active: true },
       select: { id: true, token: true },
@@ -234,16 +340,6 @@ class PushNotificationService {
     if (activeTokens.length === 0) {
       return { sent: 0, skippedReason: 'no_active_devices' };
     }
-
-    // Privacy default: hide private chat content on lock screen unless user opted into previews
-    const effectiveBody =
-      payload.privateFallbackBody && !prefs.show_message_preview
-        ? payload.privateFallbackBody
-        : payload.body;
-
-    const safeRoutePath = sanitizeRoutePath(payload.data?.routePath);
-    const eventType = String(payload.data?.type || payload.channelId);
-    const notificationId = crypto.randomUUID();
 
     const expoMessages = activeTokens
       .filter((t: { id: string; token: string }) => t.token.startsWith('ExponentPushToken[') || t.token.startsWith('ExpoPushToken['))

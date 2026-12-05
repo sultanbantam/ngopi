@@ -6,6 +6,7 @@ import { handleTicketEvents } from './ticket.handler';
 import { setupGameSocket } from '../games/sockets/gameSocket';
 import { prisma } from '../utils/prisma';
 import { pushNotificationService, PushDispatchPayload } from '../services/pushNotification.service';
+import { normalizeAndValidateSdp } from '../utils/sdp';
 import crypto from 'crypto';
 
 export interface ActiveCallSession {
@@ -382,13 +383,23 @@ export const setupSocket = (io: Server) => {
       if (recentCallEvents.size > 1_000) {
         recentCallEvents.forEach((createdAt, key) => { if (now - createdAt > 10_000) recentCallEvents.delete(key); });
       }
+
+      const validatedOffer = normalizeAndValidateSdp(data?.signalData, 'offer');
+      if (!validatedOffer.ok) {
+        console.warn('[Call] Invalid SDP offer rejected', { callId, callerId: user.id, reason: validatedOffer.error });
+        socket.emit('call_error', { call_id: callId, error: validatedOffer.error });
+        return;
+      }
+
+      console.info('[Call] Offer validated', { callId, ...validatedOffer.diagnostics });
+
       const callerName = fullUser?.display_name || user.username;
       const roomId = typeof data.room_id === 'string' ? data.room_id : undefined;
       const isVideo = Boolean(data.isVideo);
 
-      // Emits to the recipient's personal room
+      // Emits to the recipient's personal room with normalized plain { type, sdp }
       socket.to(recipientId).emit('call_incoming', {
-        signal: data.signalData, 
+        signal: validatedOffer.description, 
         from: user.id, 
         name: user.username,
         room_id: data.room_id,
@@ -403,22 +414,34 @@ export const setupSocket = (io: Server) => {
         recipientId,
         roomId,
         isVideo,
-        signal: data.signalData,
+        signal: validatedOffer.description,
       });
       pushNotificationService.sendToUser(callPushPayload).catch(() => {});
     });
 
     socket.on('answer_call', (data) => {
-      callNotificationTracker.acceptCall(typeof data?.call_id === 'string' ? data.call_id : undefined);
-      socket.to(data.to).emit('call_accepted', { signal: data.signal, call_id: data.call_id, room_id: data.room_id });
+      const callId = typeof data?.call_id === 'string' ? data.call_id.trim() : undefined;
+      const validatedAnswer = normalizeAndValidateSdp(data?.signal, 'answer');
+      if (!validatedAnswer.ok) {
+        console.warn('[Call] Invalid SDP answer rejected', { callId, userId: user.id, reason: validatedAnswer.error });
+        socket.emit('call_error', { call_id: callId, error: validatedAnswer.error });
+        return;
+      }
+      console.info('[Call] Answer validated', { callId, ...validatedAnswer.diagnostics });
+      callNotificationTracker.acceptCall(callId);
+      socket.to(data.to).emit('call_accepted', { signal: validatedAnswer.description, call_id: data.call_id, room_id: data.room_id });
     });
 
     socket.on('restart_call', (data) => {
-      socket.to(data.to).emit('call_restart_offer', { signal: data.signal, call_id: data.call_id, room_id: data.call_id ? data.room_id : data.room_id });
+      const validatedOffer = normalizeAndValidateSdp(data?.signal, 'offer');
+      if (!validatedOffer.ok) return;
+      socket.to(data.to).emit('call_restart_offer', { signal: validatedOffer.description, call_id: data.call_id, room_id: data.room_id });
     });
 
     socket.on('answer_restart_call', (data) => {
-      socket.to(data.to).emit('call_restart_answer', { signal: data.signal, call_id: data.call_id, room_id: data.room_id });
+      const validatedAnswer = normalizeAndValidateSdp(data?.signal, 'answer');
+      if (!validatedAnswer.ok) return;
+      socket.to(data.to).emit('call_restart_answer', { signal: validatedAnswer.description, call_id: data.call_id, room_id: data.room_id });
     });
 
     socket.on('end_call', (data) => {

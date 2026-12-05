@@ -4,6 +4,7 @@ import { Stack, Slot, router, usePathname } from 'expo-router';
 import { View, useWindowDimensions, StyleSheet, Text, Platform, TouchableOpacity, Modal, ScrollView, Image } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { socketService } from '../../src/utils/socket';
+import { getStoredToken } from '../../src/utils/session';
 import * as SecureStore from '../../src/utils/storage';
 import { OnboardingModal } from '../../src/components/OnboardingModal';
 import { GlobalAudioBar } from '../../src/components/GlobalAudioBar';
@@ -74,6 +75,12 @@ export default function MainLayout() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [notificationCenterVisible, setNotificationCenterVisible] = useState(false);
+  const [checkinReminder, setCheckinReminder] = useState<{
+    enabled: boolean;
+    time: string;
+    timezone: string;
+    checkedInToday: boolean;
+  } | null>(null);
   const [userDirectory, setUserDirectory] = useState<Record<string, DirectoryUser>>({});
   const [toastTarget, setToastTarget] = useState<AppNotification['target']>();
   const [callAlertMode, setCallAlertMode] = useState<CallAlertMode>('ringtone');
@@ -299,16 +306,118 @@ export default function MainLayout() {
     }
   };
 
+  const syncBackendInbox = async () => {
+    try {
+      const token = await getStoredToken();
+      if (!token) return;
+      const [inboxRes, reminderRes] = await Promise.all([
+        fetch(`${API_URL}/notifications/inbox?limit=40`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`${API_URL}/notifications/checkin-reminder`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+      if (inboxRes.ok) {
+        const inboxData = await inboxRes.json().catch(() => null);
+        if (Array.isArray(inboxData?.items)) {
+          const mapped: AppNotification[] = inboxData.items.map((row: any) => ({
+            id: String(row.id),
+            title: String(row.title || 'Ngopi'),
+            body: String(row.body || ''),
+            read: Boolean(row.is_read),
+            createdAt: String(row.created_at || new Date().toISOString()),
+            target: row.route_path ? (String(row.route_path) as any) : undefined,
+          }));
+          setNotifications(mapped);
+        }
+      }
+      if (reminderRes.ok) {
+        const remData = await reminderRes.json().catch(() => null);
+        if (remData?.reminder) {
+          setCheckinReminder({
+            enabled: Boolean(remData.reminder.enabled),
+            time: String(remData.reminder.time || '09:00'),
+            timezone: String(remData.reminder.timezone || 'Asia/Jakarta'),
+            checkedInToday: Boolean(remData.reminder.checkedInToday),
+          });
+        }
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (notificationCenterVisible) {
+      void syncBackendInbox();
+    }
+  }, [notificationCenterVisible]);
+
+  useEffect(() => {
+    void syncBackendInbox();
+  }, []);
+
   const openNotification = (item: AppNotification) => {
     setNotifications((previous) => previous.map((notification) => (
       notification.id === item.id ? { ...notification, read: true } : notification
     )));
+    void getStoredToken().then((token) => {
+      if (!token) return;
+      fetch(`${API_URL}/notifications/inbox/${encodeURIComponent(item.id)}/read`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    });
     setNotificationCenterVisible(false);
     if (item.target) router.push(item.target as any);
   };
 
   const markAllNotificationsRead = () => {
     setNotifications((previous) => previous.map((notification) => ({ ...notification, read: true })));
+    void getStoredToken().then((token) => {
+      if (!token) return;
+      fetch(`${API_URL}/notifications/inbox/read-all`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    });
+  };
+
+  const toggleCheckinReminder = async () => {
+    if (!checkinReminder) return;
+    const nextEnabled = !checkinReminder.enabled;
+    setCheckinReminder({ ...checkinReminder, enabled: nextEnabled });
+    try {
+      const token = await getStoredToken();
+      if (!token) return;
+      await fetch(`${API_URL}/notifications/checkin-reminder`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ enabled: nextEnabled }),
+      });
+    } catch {}
+  };
+
+  const cycleCheckinReminderTime = async () => {
+    if (!checkinReminder) return;
+    const slots = ['07:00', '09:00', '12:00', '19:00'];
+    const nextIdx = (slots.indexOf(checkinReminder.time) + 1) % slots.length;
+    const nextTime = slots[nextIdx];
+    setCheckinReminder({ ...checkinReminder, time: nextTime });
+    try {
+      const token = await getStoredToken();
+      if (!token) return;
+      await fetch(`${API_URL}/notifications/checkin-reminder`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ time: nextTime, timezone: 'Asia/Jakarta' }),
+      });
+    } catch {}
   };
 
   const formatNotificationTime = (iso: string) => {
@@ -395,7 +504,7 @@ export default function MainLayout() {
       handledCallIdsRef.current.add(callId);
 
       const callerName = data?.name || 'Seseorang';
-      const incomingSignal = data?.signal ? encodeURIComponent(JSON.stringify(data.signal)) : undefined;
+      const incomingSignal = data?.signal ? JSON.stringify(data.signal) : undefined;
       const target: AppNotification['target'] = {
         pathname: '/(main)/call/[id]',
         params: {
@@ -532,6 +641,27 @@ export default function MainLayout() {
                 </TouchableOpacity>
               </View>
             </View>
+
+            {checkinReminder && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#2E241C', backgroundColor: '#1E1813' }}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text style={{ color: coffee.text, fontSize: 12, fontWeight: '700' }}>
+                    Pengingat Check-in ({checkinReminder.time} WIB)
+                  </Text>
+                  <Text style={{ color: coffee.secondary, fontSize: 11 }}>
+                    {checkinReminder.checkedInToday ? 'Sudah check-in hari ini' : 'Belum check-in hari ini'}
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity onPress={cycleCheckinReminderTime} style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#2D221A' }}>
+                    <Text style={{ color: '#D4AF37', fontSize: 11, fontWeight: '700' }}>{checkinReminder.time}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={toggleCheckinReminder} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: checkinReminder.enabled ? '#166534' : '#3F3227' }}>
+                    <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '700' }}>{checkinReminder.enabled ? 'Aktif' : 'Nonaktif'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
 
             {notifications.length > 0 ? (
               <ScrollView style={styles.notificationList} showsVerticalScrollIndicator={false}>

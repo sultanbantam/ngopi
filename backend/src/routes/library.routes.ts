@@ -170,6 +170,21 @@ router.post('/works', verifyJWT, requireDbUser, async (req: Request, res: Respon
       } catch (_) {}
     }
 
+    pushNotificationService
+      .sendToUser({
+        recipientUserId: dbUser.id,
+        channelId: 'ngopi_activities',
+        category: 'pustaka',
+        title: 'Karya Diterbitkan di Ngopi Pustaka 📚',
+        body:
+          evaluation.pointsAwarded > 0
+            ? `"${work.title}" berhasil terbit (Nilai ${evaluation.grade}) dan meraih +${evaluation.pointsAwarded} Poin Ngopi.`
+            : `"${work.title}" berhasil terbit di Ngopi Pustaka (Nilai ${evaluation.grade}).`,
+        data: { routePath: '/pustaka', type: 'library_work_published', workId: work.id },
+        dedupKey: `lib-pub:${work.id}`,
+      })
+      .catch(() => {});
+
     return res.status(201).json({
       success: true,
       work,

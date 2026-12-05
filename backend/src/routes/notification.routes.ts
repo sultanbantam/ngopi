@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { verifyJWT, AuthRequest } from '../middleware/auth.middleware';
 import { requireDbUser, requireRole } from '../middleware/rbac.middleware';
 import { pushNotificationService } from '../services/pushNotification.service';
+import { checkinReminderService } from '../services/checkinReminder.service';
 
 const router = Router();
 
@@ -103,6 +104,9 @@ router.put('/preferences', verifyJWT, requireDbUser, async (req: Request, res: R
       show_message_preview,
       muted_rooms,
       blocked_users,
+      checkin_reminder_enabled,
+      checkin_reminder_time,
+      checkin_reminder_timezone,
     } = req.body || {};
 
     const preferences = await pushNotificationService.updatePreferences(authUser.id, {
@@ -114,11 +118,88 @@ router.put('/preferences', verifyJWT, requireDbUser, async (req: Request, res: R
       show_message_preview: typeof show_message_preview === 'boolean' ? show_message_preview : undefined,
       muted_rooms: Array.isArray(muted_rooms) ? muted_rooms.map(String) : undefined,
       blocked_users: Array.isArray(blocked_users) ? blocked_users.map(String) : undefined,
+      checkin_reminder_enabled:
+        typeof checkin_reminder_enabled === 'boolean' ? checkin_reminder_enabled : undefined,
+      checkin_reminder_time: typeof checkin_reminder_time === 'string' ? checkin_reminder_time : undefined,
+      checkin_reminder_timezone:
+        typeof checkin_reminder_timezone === 'string' ? checkin_reminder_timezone : undefined,
     });
 
     return res.status(200).json({ success: true, preferences });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Gagal memperbarui preferensi notifikasi.' });
+  }
+});
+
+// GET /api/notifications/inbox
+router.get('/inbox', verifyJWT, requireDbUser, async (req: Request, res: Response) => {
+  try {
+    const authUser = (req as AuthRequest).user;
+    if (!authUser?.id) return res.status(401).json({ error: 'Unauthorized' });
+
+    const limit = Number(req.query?.limit || 50);
+    const inbox = await pushNotificationService.getInbox(authUser.id, limit);
+    return res.status(200).json({ success: true, ...inbox });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Gagal memuat riwayat notifikasi.' });
+  }
+});
+
+// POST /api/notifications/inbox/:id/read
+router.post('/inbox/:id/read', verifyJWT, requireDbUser, async (req: Request, res: Response) => {
+  try {
+    const authUser = (req as AuthRequest).user;
+    if (!authUser?.id) return res.status(401).json({ error: 'Unauthorized' });
+
+    const updated = await pushNotificationService.markInboxItemRead(authUser.id, String(req.params.id));
+    return res.status(200).json({ success: true, updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Gagal menandai notifikasi sudah dibaca.' });
+  }
+});
+
+// POST /api/notifications/inbox/read-all
+router.post('/inbox/read-all', verifyJWT, requireDbUser, async (req: Request, res: Response) => {
+  try {
+    const authUser = (req as AuthRequest).user;
+    if (!authUser?.id) return res.status(401).json({ error: 'Unauthorized' });
+
+    const updated = await pushNotificationService.markAllInboxRead(authUser.id);
+    return res.status(200).json({ success: true, updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Gagal menandai semua notifikasi sudah dibaca.' });
+  }
+});
+
+// GET /api/notifications/checkin-reminder
+router.get('/checkin-reminder', verifyJWT, requireDbUser, async (req: Request, res: Response) => {
+  try {
+    const authUser = (req as AuthRequest).user;
+    if (!authUser?.id) return res.status(401).json({ error: 'Unauthorized' });
+
+    const reminder = await checkinReminderService.getStatusForUser(authUser.id);
+    return res.status(200).json({ success: true, reminder });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Gagal memuat pengaturan pengingat check-in.' });
+  }
+});
+
+// PUT /api/notifications/checkin-reminder
+router.put('/checkin-reminder', verifyJWT, requireDbUser, async (req: Request, res: Response) => {
+  try {
+    const authUser = (req as AuthRequest).user;
+    if (!authUser?.id) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { enabled, time, timezone } = req.body || {};
+    await pushNotificationService.updatePreferences(authUser.id, {
+      checkin_reminder_enabled: typeof enabled === 'boolean' ? enabled : undefined,
+      checkin_reminder_time: typeof time === 'string' ? time : undefined,
+      checkin_reminder_timezone: typeof timezone === 'string' ? timezone : undefined,
+    });
+    const reminder = await checkinReminderService.getStatusForUser(authUser.id);
+    return res.status(200).json({ success: true, reminder });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Gagal memperbarui pengaturan pengingat check-in.' });
   }
 });
 
