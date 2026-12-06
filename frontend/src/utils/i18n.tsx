@@ -266,26 +266,9 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   }, [syncWithProfile]);
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined' || !document.body) return;
-
-    let rafId: number | null = null;
-    const run = () => {
-      rafId = null;
-      applyDomTranslation(lang);
-    };
-    run();
-
-    const observer = new MutationObserver(() => {
-      if (lang !== 'en') return;
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(run);
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    return () => {
-      observer.disconnect();
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-    };
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
   }, [lang]);
 
   const setLang = useCallback(
