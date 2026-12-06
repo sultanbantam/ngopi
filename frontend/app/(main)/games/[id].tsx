@@ -22,6 +22,7 @@ import GaplehShareModal from '../../../src/components/GaplehShareModal';
 import axios from 'axios';
 import { getAuthHeaders } from '../../../src/utils/api';
 import * as SecureStore from '../../../src/utils/storage';
+import { useLanguage } from '../../../src/utils/i18n';
 
 const SOCKET_URL = 'https://api.ngopi.top/games';
 const API_URL = 'https://api.ngopi.top/api';
@@ -359,6 +360,7 @@ function PlayingCardTile({
 }
 
 export default function GameTableScreen() {
+  const { t } = useLanguage();
   const { id: tableId, spectate } = useLocalSearchParams<{ id: string; spectate?: string }>();
   const { width, height } = useWindowDimensions();
   const isDesktop = width >= 768;

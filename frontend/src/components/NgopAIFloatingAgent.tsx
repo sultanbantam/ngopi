@@ -13,6 +13,7 @@ import {
   PanResponder,
 } from 'react-native';
 import { usePathname } from 'expo-router';
+import { useLanguage } from '../utils/i18n';
 import { Ionicons } from '@expo/vector-icons';
 import { coffee as baseCoffee } from '../theme/coffee';
 import axios from 'axios';
@@ -57,6 +58,7 @@ interface ChatMessage {
 }
 
 export default function NgopAIFloatingAgent() {
+  const { t } = useLanguage();
   const [modalVisible, setModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [inputText, setInputText] = useState('');

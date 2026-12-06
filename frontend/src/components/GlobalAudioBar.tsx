@@ -4,8 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
 import { coffee } from '../theme/coffee';
 import { globalAudioPlayer, GlobalAudioState } from '../utils/globalAudioPlayer';
+import { useLanguage } from '../utils/i18n';
 
 export const GlobalAudioBar: React.FC = () => {
+  const { t } = useLanguage();
   const router = useRouter();
   const pathname = usePathname();
   const { width } = useWindowDimensions();

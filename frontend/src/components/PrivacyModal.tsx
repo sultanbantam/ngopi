@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { coffee as baseCoffee } from '../theme/coffee';
 import axios from 'axios';
 import { getAuthHeaders } from '../utils/api';
+import { useLanguage } from '../utils/i18n';
 
 const coffee = {
   ...baseCoffee,
@@ -30,6 +31,7 @@ interface PrivacyModalProps {
 }
 
 export default function PrivacyModal({ visible, onClose }: PrivacyModalProps) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'policy' | 'terms' | 'rights'>('policy');
   const [isExporting, setIsExporting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);

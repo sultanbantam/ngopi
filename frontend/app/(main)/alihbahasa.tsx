@@ -15,6 +15,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { isCekkesNativeAndroidAvailableCheck, speakAndroidTts } from '../../src/components/cekkes/nativeAndroidBridge';
+import { useLanguage } from '../../src/utils/i18n';
 
 interface TranscriptItem {
   id: string;
@@ -50,6 +51,7 @@ const LANGUAGES = [
 ];
 
 export default function AlihBahasaScreen() {
+  const { t } = useLanguage();
   // Two-way Language Selection (Default: English spoken -> Translated to Indonesian)
   const [sourceLangCode, setSourceLangCode] = useState('id');
   const [targetLangCode, setTargetLangCode] = useState('en');

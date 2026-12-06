@@ -6,6 +6,7 @@ import axios from 'axios';
 import { router } from 'expo-router';
 import { API_URL, getAuthHeaders } from '../../src/utils/api';
 import { socketService } from '../../src/utils/socket';
+import { useLanguage } from '../../src/utils/i18n';
 
 type PlatformItem = {
   id: string;
@@ -63,6 +64,7 @@ const statusColors: Record<TicketItem['status'], string> = {
 const formatDate = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
 export default function HelpCenterScreen() {
+  const { t } = useLanguage();
   const { width } = useWindowDimensions();
   const isCompact = width < 768;
   const [loading, setLoading] = useState(true);

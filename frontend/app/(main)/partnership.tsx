@@ -20,6 +20,7 @@ import { getAuthHeaders } from '../../src/utils/api';
 import { socketService } from '../../src/utils/socket';
 import { getValidAccessToken } from '../../src/utils/session';
 import * as SecureStore from '../../src/utils/storage';
+import { useLanguage } from '../../src/utils/i18n';
 
 const coffee = {
   ...baseCoffee,
@@ -31,6 +32,7 @@ const coffee = {
 const API_BASE = 'https://api.ngopi.top/api';
 
 export default function PartnershipPage() {
+  const { t } = useLanguage();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [hasAgreement, setHasAgreement] = useState(false);

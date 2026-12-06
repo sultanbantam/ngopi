@@ -13,6 +13,7 @@ import {
   Vibration,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useLanguage } from '../utils/i18n';
 import { coffee } from '../theme/coffee';
 import axios from 'axios';
 import { getAuthHeaders } from '../utils/api';
@@ -107,6 +108,7 @@ const PRESET_CHANNELS: HTChannel[] = [
 ];
 
 export default function HTWalkieTalkieModal({ visible, onClose }: HTWalkieTalkieModalProps) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'radio' | 'channels' | 'compliance' | 'logs' | 'guide'>('radio');
   const [selectedChannelIdx, setSelectedChannelIdx] = useState(2); // Default to Warkop HT Net 144.500
   const [customFreq, setCustomFreq] = useState('144.500');

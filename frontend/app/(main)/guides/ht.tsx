@@ -12,6 +12,7 @@ import { router } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { coffee } from '../../../src/theme/coffee';
 import HTWalkieTalkieModal from '../../../src/components/HTWalkieTalkieModal';
+import { useLanguage } from '../../../src/utils/i18n';
 
 interface GuideSection {
   id: string;
@@ -230,6 +231,7 @@ const HT_GUIDE_DATA: GuideSection[] = [
 ];
 
 export default function HTGuideScreen() {
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedSection, setExpandedSection] = useState<string | null>('p2p-hotspot');
   const [isHtModalOpen, setHtModalOpen] = useState(false);

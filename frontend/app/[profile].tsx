@@ -5,12 +5,14 @@ import axios from 'axios';
 import { API_URL, getAuthHeaders } from '../src/utils/api';
 import { profileSlug, rememberProfile } from '../src/utils/profileLink';
 import { coffee } from '../src/theme/coffee';
+import { useLanguage } from '../src/utils/i18n';
 
 type Profile = { id: string; username: string; display_name: string };
 export default function ProfileLinkScreen() {
+  const { t } = useLanguage();
   const { profile } = useLocalSearchParams<{ profile: string }>();
   const [matches, setMatches] = useState<Profile[]>([]);
-  const [message, setMessage] = useState('Membuka profil…');
+  const [message, setMessage] = useState(t('Membuka profil…', 'Opening profile…'));
   const [loading, setLoading] = useState(true);
   const openChat = (user: Profile) => router.replace({ pathname: '/(main)/chat/[id]', params: { id: user.id, name: user.display_name } });
   useEffect(() => {

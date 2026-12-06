@@ -28,6 +28,7 @@ import { API_URL } from '../../../src/utils/session';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { formatMessageTime } from '../../../src/utils/dateFormat';
 import { meshManager } from '../../../src/utils/meshManager';
+import { useLanguage } from '../../../src/utils/i18n';
 
 const NoTranslateText = Text as any;
 const API_ORIGIN = 'https://api.ngopi.top';
@@ -144,6 +145,7 @@ export default function ChatRoomScreen() {
 }
 
 function PrivateChatRoomScreen() {
+  const { lang, t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { id: roomId, name, type } = useLocalSearchParams();
   const chatType = Array.isArray(type) ? type[0] : type;
@@ -1228,7 +1230,7 @@ function PrivateChatRoomScreen() {
             </TouchableOpacity>
             <TextInput
               style={{ flex: 1, color: coffee.text, fontSize: 16, paddingHorizontal: 10, outlineStyle: 'none' } as any}
-              placeholder="Cari pesan atau dokumen..."
+              placeholder={t('Cari pesan atau dokumen...', 'Search messages or documents...')}
               placeholderTextColor={coffee.secondary}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -1316,7 +1318,7 @@ function PrivateChatRoomScreen() {
         ListEmptyComponent={
           <EmptyState
             icon="☕"
-            title="Belum Ada Pesan"
+            title={t('Belum Ada Pesan', 'No Messages Yet')}
             description="Mulai obrolan santai di ruang privat ini. Semua pesan terenkripsi dan aman."
             primaryAction={{
               label: 'Sapa: "Ngopi yuk! ☕"',
@@ -1395,7 +1397,7 @@ function PrivateChatRoomScreen() {
               )}
 
               <View style={styles.messageFooter}>
-                <Text style={styles.timeText}>{formatMessageTime(item.timestamp)}</Text>
+                <Text style={styles.timeText}>{formatMessageTime(item.timestamp, lang)}</Text>
                 {item.isMine && (
                   <Text style={[styles.statusTicks, item.isRead && styles.statusTicksRead]}>
                     {item.isRead ? '✓✓' : '✓'}
@@ -1473,7 +1475,7 @@ function PrivateChatRoomScreen() {
               </View>
               <View style={styles.groupActionRow}>
                 <TouchableOpacity style={styles.groupPrimaryButton} onPress={copyInviteLink}>
-                  <Text style={styles.groupButtonText}>Salin Link</Text>
+                  <Text style={styles.groupButtonText}>{t('Salin Link', 'Copy Link')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.groupPrimaryButton, { backgroundColor: coffee.buttonHover }]} onPress={shareInviteLink}>
                   <Text style={styles.groupButtonText}>Bagikan</Text>
@@ -1576,10 +1578,10 @@ function PrivateChatRoomScreen() {
 
             <View style={styles.menuActions}>
               <TouchableOpacity style={styles.menuItem} onPress={handleCopy}>
-                <Text style={styles.menuItemText}>Salin</Text>
+                <Text style={styles.menuItemText}>{t('chat.copy')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.menuItem} onPress={handleReply}>
-                <Text style={styles.menuItemText}>Balas</Text>
+                <Text style={styles.menuItemText}>{t('chat.reply')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.menuItem} onPress={handleForwardClick}>
                 <Text style={styles.menuItemText}>Teruskan</Text>
@@ -1599,11 +1601,15 @@ function PrivateChatRoomScreen() {
               </TouchableOpacity>
               {selectedMessage?.isMine && (
                 <TouchableOpacity style={styles.menuItem} onPress={handleDeleteEveryone}>
-                  <Text style={[styles.menuItemText, { color: coffee.danger }]}>Hapus untuk Semua</Text>
+                  <Text style={[styles.menuItemText, { color: coffee.danger }]}>
+                  {t('Hapus untuk Semua', 'Delete for Everyone')}
+                </Text>
                 </TouchableOpacity>
               )}
               <TouchableOpacity style={styles.menuItem} onPress={handleDeleteSelf}>
-                <Text style={[styles.menuItemText, { color: coffee.danger }]}>Hapus untuk Saya</Text>
+                <Text style={[styles.menuItemText, { color: coffee.danger }]}>
+                  {t('Hapus untuk Saya', 'Delete for Me')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1694,7 +1700,7 @@ function PrivateChatRoomScreen() {
         <View style={styles.inputRow}>
           <TextInput
             style={styles.input}
-            placeholder="Type an encrypted message..."
+            placeholder={t('Ketik pesan terenkripsi...', 'Type an encrypted message...')}
             placeholderTextColor={coffee.muted}
             value={inputText}
             onChangeText={handleTextChange}

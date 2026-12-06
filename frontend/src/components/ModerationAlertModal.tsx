@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { coffee as baseCoffee } from '../theme/coffee';
 import { socketService } from '../utils/socket';
 import { getAuthHeaders } from '../utils/api';
+import { useLanguage } from '../utils/i18n';
 import axios from 'axios';
 
 const coffee = {
@@ -48,6 +49,7 @@ export default function ModerationAlertModal({
   targetUserId = '',
   targetUserName = '',
 }: ModerationAlertModalProps) {
+  const { t } = useLanguage();
   // Alert modal state (triggered on moderation block)
   const [alertVisible, setAlertVisible] = useState(false);
   const [blockedData, setBlockedData] = useState<ModerationBlockedData | null>(null);

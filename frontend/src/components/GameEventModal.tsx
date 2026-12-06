@@ -13,6 +13,7 @@ import {
   Share,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useLanguage } from '../utils/i18n';
 import { router } from 'expo-router';
 import { coffee } from '../theme/coffee';
 import axios from 'axios';
@@ -69,6 +70,7 @@ interface GameEventModalProps {
 }
 
 export default function GameEventModal({ visible, onClose, onEventStarted }: GameEventModalProps) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'my' | 'invited' | 'create'>('my');
   const [loading, setLoading] = useState(false);
   const [myEvents, setMyEvents] = useState<GameEvent[]>([]);

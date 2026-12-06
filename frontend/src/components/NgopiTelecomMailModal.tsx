@@ -22,6 +22,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import axios from 'axios';
 import { router } from 'expo-router';
 import { coffee } from '../theme/coffee';
+import { useLanguage } from '../utils/i18n';
 import * as SecureStore from '../utils/storage';
 import { socketService } from '../utils/socket';
 
@@ -169,6 +170,7 @@ export default function NgopiTelecomMailModal({
   members = [],
   initialTab = 'dialpad',
 }: Props) {
+  const { t, formatNumber } = useLanguage();
   const [activeTab, setActiveTab] = useState<'dialpad' | 'custom_number' | 'mail'>(initialTab);
   const [customNumbersMap, setCustomNumbersMap] = useState<Record<string, string>>({});
   const [myNumber, setMyNumber] = useState<string>('');

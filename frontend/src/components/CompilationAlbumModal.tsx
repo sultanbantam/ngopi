@@ -13,6 +13,7 @@ import {
   Share as RNShare,
   Linking,
 } from 'react-native';
+import { useLanguage } from '../utils/i18n';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { coffee } from '../theme/coffee';
 import axios from 'axios';
@@ -81,6 +82,7 @@ export default function CompilationAlbumModal({
   onPointsUpdated,
   initialAlbumId,
 }: CompilationAlbumModalProps) {
+  const { t, formatNumber } = useLanguage();
   const [activeTab, setActiveTab] = useState<'browse' | 'create'>('browse');
   const [albums, setAlbums] = useState<CompilationAlbum[]>([]);
   const [loading, setLoading] = useState(false);

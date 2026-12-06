@@ -14,6 +14,7 @@ import { Ionicons, MaterialIcons, FontAwesome5 } from '@expo/vector-icons';
 import { coffee } from '../../../src/theme/coffee';
 import BluetoothHTModal from '../../../src/components/BluetoothHTModal';
 import EmergencySOSModal from '../../../src/components/EmergencySOSModal';
+import { useLanguage } from '../../../src/utils/i18n';
 
 interface FirstAidSection {
   id: string;
@@ -253,6 +254,7 @@ const FIRST_AID_DATA: FirstAidSection[] = [
 ];
 
 export default function FirstAidGuideScreen() {
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedSection, setExpandedSection] = useState<string | null>('prinsip-dasar');
   const [isHtModalOpen, setHtModalOpen] = useState(false);

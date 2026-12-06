@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Chess, Square } from 'chess.js';
+import { useLanguage } from '../utils/i18n';
 import axios from 'axios';
 import { coffee as baseCoffee } from '../theme/coffee';
 import { getAuthHeaders } from '../utils/api';
@@ -73,6 +74,7 @@ export default function ChessProArenaModal({
   onClose,
   onPointsUpdated,
 }: ChessProArenaModalProps) {
+  const { t, formatNumber } = useLanguage();
   // Navigation / View State: 'lobby' | 'playing' | 'game_over'
   const [viewState, setViewState] = useState<'lobby' | 'playing' | 'game_over'>('lobby');
 

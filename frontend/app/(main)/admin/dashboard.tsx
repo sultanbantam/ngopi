@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, Platform, ScrollView, StyleSheet, Switch, 
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
 import { API_URL, getAuthHeaders } from '../../../src/utils/api';
+import { useLanguage } from '../../../src/utils/i18n';
 
 type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
 
@@ -51,6 +52,7 @@ const formatDuration = (ms: number | null) => {
 };
 
 export default function AdminDashboardScreen() {
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [stats, setStats] = useState<TicketStats | null>(null);

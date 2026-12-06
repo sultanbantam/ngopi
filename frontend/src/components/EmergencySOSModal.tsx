@@ -13,6 +13,7 @@ import {
   Linking,
 } from 'react-native';
 import { Ionicons, MaterialIcons, FontAwesome5 } from '@expo/vector-icons';
+import { useLanguage } from '../utils/i18n';
 import { router } from 'expo-router';
 import { coffee } from '../theme/coffee';
 import axios from 'axios';
@@ -44,6 +45,7 @@ const EMERGENCY_SERVICES = [
 ];
 
 export default function EmergencySOSModal({ visible, onClose, onOpenHT }: EmergencySOSModalProps) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'sos' | 'contacts'>('sos');
   const [incidentType, setIncidentType] = useState<'accident' | 'medical' | 'disaster' | 'general'>('general');
   const [incidentDesc, setIncidentDesc] = useState('');

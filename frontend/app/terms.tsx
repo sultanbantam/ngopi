@@ -1,20 +1,22 @@
 import { coffee } from '../src/theme/coffee';
+import { useLanguage } from '../src/utils/i18n';
 import React from 'react';
 import { ScrollView, Text, StyleSheet, View, TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function TermsOfServiceScreen() {
+  const { t } = useLanguage();
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Kembali">
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityLabel={t('common.back')}>
           <Ionicons name="arrow-back" size={24} color={coffee.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Syarat & Ketentuan</Text>
+        <Text style={styles.headerTitle}>{t('navigation.terms')}</Text>
       </View>
       <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.title}>Syarat & Ketentuan Ngopi</Text>
+        <Text style={styles.title}>{t('Syarat & Ketentuan Ngopi', 'Ngopi Terms & Conditions')}</Text>
         <Text style={styles.tagline}>"ngobrol paling intim" — https://ngopi.top</Text>
         <Text style={styles.date}>Terakhir diperbarui: 10 Oktober 2026</Text>
 

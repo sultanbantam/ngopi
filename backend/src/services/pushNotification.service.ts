@@ -267,6 +267,7 @@ class PushNotificationService {
     const exactMap: Record<string, string> = {
       'Pesan baru masuk': 'New message received',
       'Pesan baru': 'New message',
+      'Pesan baru di Warung Kopi': 'New message in Coffee Lounge',
       'Panggilan Suara Masuk': 'Incoming Voice Call',
       'Panggilan Video Masuk': 'Incoming Video Call',
       'Panggilan Suara Tak Terjawab': 'Missed Voice Call',
@@ -276,6 +277,9 @@ class PushNotificationService {
       'Transfer Poin Ngopi Diterima': 'Ngopi Points Transfer Received',
       'Apresiasi Karya di Ngopi Pustaka': 'Work Tipped in Ngopi Library',
       'Karya Diterbitkan di Ngopi Pustaka 📚': 'Work Published in Ngopi Library 📚',
+      'Aksi Ngopi Green Disetujui 🌿': 'Ngopi Green Action Approved 🌿',
+      'Pengajuan Ngopi Green Ditolak': 'Ngopi Green Submission Rejected',
+      'Check-in Meja Cafe Berhasil ☕': 'Cafe Table Check-in Successful ☕',
     };
     if (exactMap[text]) return exactMap[text];
     return text
@@ -286,7 +290,9 @@ class PushNotificationService {
       .replace(/^Anda menerima \+/, 'You received +')
       .replace(/ Poin Ngopi dari /g, ' Ngopi Points from ')
       .replace(/^Anda mendapatkan \+/, 'You earned +')
-      .replace(/ Poin Ngopi \(Streak hari ke-(\d+)\)\./g, ' Ngopi Points (Day $1 streak).');
+      .replace(/ Poin Ngopi \(Streak hari ke-(\d+)\)\./g, ' Ngopi Points (Day $1 streak).')
+      .replace(/mengirim \+([\d.,]+) Poin untuk /g, 'sent +$1 Points for ')
+      .replace(/^"(.+)" berhasil terbit \(Nilai ([A-Z])\) dan meraih \+([\d.,]+) Poin Ngopi\.$/i, '"$1" was published (Grade $2) and earned +$3 Ngopi Points.');
   }
 
   public async sendToUser(payload: PushDispatchPayload): Promise<{

@@ -13,6 +13,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { coffee as baseCoffee } from '../theme/coffee';
 import { meshManager, MeshPeerItem } from '../utils/meshManager';
+import { useLanguage } from '../utils/i18n';
 
 const coffee = {
   ...baseCoffee,
@@ -28,6 +29,7 @@ interface MeshPeerModalProps {
 }
 
 export default function MeshPeerModal({ visible, onClose, onOpenChatWithPeer }: MeshPeerModalProps) {
+  const { t } = useLanguage();
   const [peers, setPeers] = useState<MeshPeerItem[]>([]);
   const [myPeerId, setMyPeerId] = useState(meshManager.getMyPeerId());
   const [isOffline, setIsOffline] = useState(meshManager.isOffline());

@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Platform, Modal } from 'react
 import { Ionicons } from '@expo/vector-icons';
 import { coffee } from '../theme/coffee';
 import axios from 'axios';
+import { useLanguage } from '../utils/i18n';
 
 interface SoundItem {
   id: string;
@@ -63,6 +64,7 @@ const PREF_KEY_SOUND = 'ngopi_ambient_sound_id';
 const PREF_KEY_VOL = 'ngopi_ambient_vol';
 
 export const AmbientPlayer = () => {
+  const { t } = useLanguage();
   const [sounds] = useState<SoundItem[]>(DEFAULT_SOUNDS);
   const [selectedSoundId, setSelectedSoundId] = useState<string>('kafe_ramai');
   const [isPlaying, setIsPlaying] = useState(false);

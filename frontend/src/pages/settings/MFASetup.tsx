@@ -3,8 +3,10 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Image, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import axios from 'axios';
 import { API_URL } from '../../utils/api';
+import { useLanguage } from '../../utils/i18n';
 
 export default function MFASetup() {
+  const { t } = useLanguage();
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const [otpAuthUrl, setOtpAuthUrl] = useState('');
   const [code, setCode] = useState('');

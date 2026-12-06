@@ -8,6 +8,7 @@ import * as SecureStore from '../utils/storage';
 import { RADIO_STATIONS, RadioStation } from '../data/radioStations';
 import { musicSynthesizer } from '../utils/musicSynthesizer';
 import { globalAudioPlayer, GlobalTrack } from '../utils/globalAudioPlayer';
+import { useLanguage } from '../utils/i18n';
 
 export interface Track {
   id: string;
@@ -154,6 +155,7 @@ export const SONG_CATALOG: CatalogSong[] = [
 const PRESET_SONGS = SONG_CATALOG;
 
 export const JukeboxWidget: React.FC<JukeboxWidgetProps> = ({ warungId }) => {
+  const { t } = useLanguage();
   const [playingTrack, setPlayingTrack] = useState<Track | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
   const [votes, setVotes] = useState({ skips: 0, likes: 0, userVoted: null as string | null });

@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { coffee as baseCoffee } from '../theme/coffee';
 import axios from 'axios';
 import { getAuthHeaders } from '../utils/api';
+import { useLanguage } from '../utils/i18n';
 
 const coffee = {
   ...baseCoffee,
@@ -68,6 +69,7 @@ export default function CafePartnerModal({
   cafeTokenOrId,
   onCheckinSuccess,
 }: CafePartnerModalProps) {
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   const [cafe, setCafe] = useState<CafeDetail | null>(null);

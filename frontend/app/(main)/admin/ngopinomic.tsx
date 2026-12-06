@@ -12,9 +12,11 @@ import { useRouter } from 'expo-router';
 import axios from 'axios';
 import { coffee } from '../../../src/theme/coffee';
 import { API_URL, getAuthHeaders } from '../../../src/utils/api';
+import { useLanguage } from '../../../src/utils/i18n';
 
 export default function NgopinomicAdminScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState<any>(null);
   const [reason, setReason] = useState('');

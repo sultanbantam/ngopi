@@ -13,6 +13,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { coffee } from '../theme/coffee';
 import { bluetoothHT, BluetoothHTState } from '../ht/bluetoothHT';
+import { useLanguage } from '../utils/i18n';
 import { serialHT, SerialHTState } from '../ht/serialHT';
 import { AcousticModemFrontend } from '../ht/acousticModem';
 import { htManager, HTLocalMessage } from '../ht/htManager';
@@ -23,6 +24,7 @@ interface BluetoothHTModalProps {
 }
 
 export default function BluetoothHTModal({ visible, onClose }: BluetoothHTModalProps) {
+  const { t } = useLanguage();
   const [connectionMode, setConnectionMode] = useState<'bluetooth' | 'serial' | 'acoustic'>('bluetooth');
   const [htState, setHtState] = useState<BluetoothHTState>(bluetoothHT.getState());
   const [serialState, setSerialState] = useState<SerialHTState>(serialHT.getState());

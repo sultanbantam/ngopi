@@ -7,6 +7,7 @@ import { API_URL, getStoredToken } from '../../../src/utils/session';
 import { decodeSignalParam, normalizeAndValidateSdp, serializeSessionDescription } from '../../../src/utils/sdp';
 import * as SecureStore from '../../../src/utils/storage';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { useLanguage } from '../../../src/utils/i18n';
 
 const CALL_TIMEOUT_MS = 30_000;
 const ICE_GATHERING_TIMEOUT_MS = 5_000;
@@ -55,6 +56,7 @@ const waitForIceGatheringComplete = (peer: RTCPeerConnection) => new Promise<voi
 });
 
 export default function CallScreen() {
+  const { t } = useLanguage();
   const { id: partnerId, name, isVideo, isCaller = 'true', incomingSignal, callId, roomId } = useLocalSearchParams();
   const router = useRouter();
 
@@ -67,12 +69,12 @@ export default function CallScreen() {
   );
   const [status, setStatus] = useState(
     caller
-      ? 'Calling...'
+      ? t('calls.calling')
       : hasInitialSignal
-        ? 'Connecting...'
+        ? t('chat.connecting')
         : isVideoCall
-          ? 'Panggilan video masuk'
-          : 'Panggilan suara masuk'
+          ? t('calls.incomingVideo')
+          : t('calls.incomingVoice')
   );
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
@@ -350,7 +352,7 @@ export default function CallScreen() {
             clearReconnectTimer();
             restartInProgressRef.current = false;
             setCallPhase('connected');
-            setStatus('Terhubung');
+            setStatus(t('calls.connected'));
             setConnectionHint('');
             restartAttempts = 0;
             startDurationCounter();
@@ -537,7 +539,7 @@ export default function CallScreen() {
     const handleCallEnded = (payload: any) => {
       if (payload?.call_id && String(payload.call_id) !== callIdRef.current) return;
       setCallPhase('ended');
-      setStatus(payload?.reason === 'rejected' ? 'Panggilan ditolak' : 'Call Ended');
+      setStatus(payload?.reason === 'rejected' ? t('Panggilan ditolak', 'Call declined') : t('calls.ended'));
       endCall(false);
     };
 
@@ -570,10 +572,10 @@ export default function CallScreen() {
           setCallPhase('ended');
           setStatus(
             data?.status === 'rejected'
-              ? 'Panggilan ditolak'
+              ? t('Panggilan ditolak', 'Call declined')
               : data?.status === 'accepted'
-                ? 'Panggilan sudah dijawab'
-                : 'Panggilan sudah berakhir'
+                ? t('Panggilan sudah dijawab', 'Call already answered')
+                : t('Panggilan sudah berakhir', 'Call already ended')
           );
           return;
         }
@@ -641,7 +643,7 @@ export default function CallScreen() {
         socketService.socket.emit('send_message', {
           room_id: actualRoomIdRef.current,
           receiver_id: partnerId,
-          content: isVideoCall ? 'Panggilan Video Tak Terjawab' : 'Panggilan Suara Tak Terjawab',
+          content: isVideoCall ? t('calls.missedVideo') : t('calls.missedVoice'),
           type: 'call'
         });
       }

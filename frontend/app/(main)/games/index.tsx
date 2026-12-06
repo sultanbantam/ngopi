@@ -19,6 +19,7 @@ import { coffee } from '../../../src/theme/coffee';
 import axios from 'axios';
 import { getAuthHeaders } from '../../../src/utils/api';
 import * as SecureStore from '../../../src/utils/storage';
+import { useLanguage } from '../../../src/utils/i18n';
 
 import LeaderboardModal from '../../../src/components/LeaderboardModal';
 import PokemonHubModal from '../../../src/components/PokemonHubModal';
@@ -86,6 +87,7 @@ export const GAPLEH_BOTS: GaplehBotItem[] = [
 ];
 
 export default function GamesLobbyScreen() {
+  const { t } = useLanguage();
   const [selectedTab, setSelectedTab] = useState<GameType>('gapleh');
   const [tables, setTables] = useState<GameTable[]>([]);
   const [loading, setLoading] = useState(true);

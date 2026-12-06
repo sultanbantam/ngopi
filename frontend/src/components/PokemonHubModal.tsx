@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { coffee } from '../theme/coffee';
+import { useLanguage } from '../utils/i18n';
 import axios from 'axios';
 import { getAuthHeaders } from '../utils/api';
 
@@ -78,6 +79,7 @@ interface PokemonHubModalProps {
 }
 
 export default function PokemonHubModal({ visible, onClose, onStartBattle }: PokemonHubModalProps) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'koleksi' | 'pack' | 'trade'>('koleksi');
   const [loading, setLoading] = useState(false);
   const [userPoints, setUserPoints] = useState(0);

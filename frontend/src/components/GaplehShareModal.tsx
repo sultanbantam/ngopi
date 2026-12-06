@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { coffee } from '../theme/coffee';
+import { useLanguage } from '../utils/i18n';
 import axios from 'axios';
 
 const API_URL = 'https://api.ngopi.top/api';
@@ -48,6 +49,7 @@ const TEMPLATE_OPTIONS: Array<{ id: DesignTemplateType; label: string; icon: str
 ];
 
 export default function GaplehShareModal({ visible, onClose, data }: GaplehShareModalProps) {
+  const { t } = useLanguage();
   const [currentTemplate, setCurrentTemplate] = useState<DesignTemplateType>('retro_warkop');
   const [caption, setCaption] = useState<string>('');
   const [hooksList, setHooksList] = useState<string[]>([]);

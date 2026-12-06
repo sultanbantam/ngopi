@@ -13,6 +13,7 @@ import {
   Image,
   Linking,
 } from 'react-native';
+import { useLanguage } from '../utils/i18n';
 import { Ionicons } from '@expo/vector-icons';
 import { coffee as baseCoffee } from '../theme/coffee';
 import axios from 'axios';
@@ -49,6 +50,7 @@ export default function MerchantDashboardModal({
   onClose,
   currentUserId,
 }: MerchantDashboardModalProps) {
+  const { t, formatNumber, formatCurrency } = useLanguage();
   const [activeTab, setActiveTab] = useState<'stats' | 'promos' | 'visitors' | 'settings' | 'agent'>('stats');
   const [loading, setLoading] = useState(false);
   const [authStatus, setAuthStatus] = useState<'loading' | 'none' | 'pending' | 'rejected' | 'approved' | 'unauthorized'>('loading');
