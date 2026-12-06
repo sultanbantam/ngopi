@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native
 import { Ionicons } from '@expo/vector-icons';
 import { coffee } from '../theme/coffee';
 import { meshManager } from '../utils/meshManager';
+import { useLanguage } from '../utils/i18n';
 
 interface OfflineBannerProps {
   onPressPeers?: () => void;
@@ -11,6 +12,7 @@ interface OfflineBannerProps {
 }
 
 export default function OfflineBanner({ onPressPeers, onPressHT, onPressSOS }: OfflineBannerProps) {
+  const { t } = useLanguage();
   const [isBrowserOffline, setIsBrowserOffline] = useState(
     Platform.OS === 'web' && typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
@@ -58,11 +60,15 @@ export default function OfflineBanner({ onPressPeers, onPressHT, onPressSOS }: O
           <Text style={styles.badgeText}>OFFLINE</Text>
         </View>
         <View style={styles.textCol}>
-          <Text style={styles.bannerTitle}>📡 Mode Offline Aktif — HT Siap</Text>
+          <Text style={styles.bannerTitle}>
+            {t('📡 Mode Offline Aktif — HT Siap', '📡 Offline Mode Active — HT Ready')}
+          </Text>
           <Text style={styles.bannerSubtitle}>
-            Pesan akan disinkronkan saat online.
-            {peerCount > 0 ? ` • ${peerCount} perangkat warkop terdeteksi` : ' • HT & Bluetooth Mesh Standby'}
-            {unsyncedCount > 0 ? ` • ${unsyncedCount} pending` : ''}
+            {t('Pesan akan disinkronkan saat online.', 'Messages will sync when online.')}
+            {peerCount > 0
+              ? t(` • ${peerCount} perangkat warkop terdeteksi`, ` • ${peerCount} nearby warkop devices`)
+              : ' • HT & Bluetooth Mesh Standby'}
+            {unsyncedCount > 0 ? ` • ${unsyncedCount} ${t('tertunda', 'pending')}` : ''}
           </Text>
         </View>
       </View>

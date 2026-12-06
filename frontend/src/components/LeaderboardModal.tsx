@@ -13,6 +13,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { coffee } from '../theme/coffee';
 import axios from 'axios';
+import { useLanguage } from '../utils/i18n';
 
 const API_URL = 'https://api.ngopi.top/api';
 
@@ -115,6 +116,7 @@ const getBadgeStyle = (badgeName: string) => {
 };
 
 export default function LeaderboardModal({ visible, onClose, onSelectRadio, onSelectAlbum, initialTab }: LeaderboardModalProps) {
+  const { t, formatNumber } = useLanguage();
   const [activeTab, setActiveTab] = useState<TabType>(initialTab || 'points');
   const [data, setData] = useState<LeaderboardData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -162,8 +164,8 @@ export default function LeaderboardModal({ visible, onClose, onSelectRadio, onSe
                 <Text style={{ fontSize: 24 }}>🏆</Text>
               </View>
               <View>
-                <Text style={styles.title}>Klasemen Warkop</Text>
-                <Text style={styles.subtitle}>Peringkat Komunitas, Gapleh & Aktivitas</Text>
+                <Text style={styles.title}>{t('games.leaderboardTitle')}</Text>
+                <Text style={styles.subtitle}>{t('games.leaderboardSubtitle')}</Text>
               </View>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -183,7 +185,7 @@ export default function LeaderboardModal({ visible, onClose, onSelectRadio, onSe
                 color={activeTab === 'points' ? coffee.accent : coffee.muted}
               />
               <Text style={[styles.tabText, activeTab === 'points' && styles.tabTextActive]}>
-                Poin
+                {t('games.pointsTab')}
               </Text>
             </TouchableOpacity>
 
@@ -217,7 +219,7 @@ export default function LeaderboardModal({ visible, onClose, onSelectRadio, onSe
                 color={activeTab === 'music' ? coffee.accent : coffee.muted}
               />
               <Text style={[styles.tabText, activeTab === 'music' && styles.tabTextActive]}>
-                Musik
+                {t('games.musicTab')}
               </Text>
             </TouchableOpacity>
 
@@ -245,7 +247,7 @@ export default function LeaderboardModal({ visible, onClose, onSelectRadio, onSe
                 color={activeTab === 'games' ? coffee.accent : coffee.muted}
               />
               <Text style={[styles.tabText, activeTab === 'games' && styles.tabTextActive]}>
-                Game
+                {t('games.gameTab')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -254,7 +256,7 @@ export default function LeaderboardModal({ visible, onClose, onSelectRadio, onSe
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="large" color={coffee.accent} />
-              <Text style={styles.loadingText}>Memuat data klasemen...</Text>
+              <Text style={styles.loadingText}>{t('common.loading')}</Text>
             </View>
           ) : (
             <ScrollView style={styles.contentScroll} showsVerticalScrollIndicator={false}>
@@ -262,9 +264,14 @@ export default function LeaderboardModal({ visible, onClose, onSelectRadio, onSe
               {activeTab === 'points' && (
                 <View style={styles.tabContent}>
                   <View style={styles.tabBanner}>
-                    <Text style={styles.tabBannerTitle}>⭐ Peraih Poin Terbanyak Warkop</Text>
+                    <Text style={styles.tabBannerTitle}>
+                      {t('⭐ Peraih Poin Terbanyak Warkop', '⭐ Top Warkop Point Earners')}
+                    </Text>
                     <Text style={styles.tabBannerDesc}>
-                      Poin didapat dari menang game santai, interaksi warkop, dan tantangan harian. Poin disimpan permanen.
+                      {t(
+                        'Poin didapat dari menang game santai, interaksi warkop, dan tantangan harian. Poin disimpan permanen.',
+                        'Points are earned from casual game wins, lounge interactions, and daily challenges. Points are stored permanently.'
+                      )}
                     </Text>
                   </View>
 

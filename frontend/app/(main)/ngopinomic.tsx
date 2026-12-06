@@ -16,12 +16,15 @@ import axios from 'axios';
 import * as Clipboard from 'expo-clipboard';
 import { coffee } from '../../src/theme/coffee';
 import { API_URL, getAuthHeaders } from '../../src/utils/api';
+import { useLanguage } from '../../src/utils/i18n';
 
 const formatIdr = (value: number) =>
   `Rp${Math.round(value || 0).toLocaleString('id-ID')}`;
 
 export default function NgopinomicDashboardScreen() {
   const router = useRouter();
+  const { t, formatNumber, formatCurrency } = useLanguage();
+  const formatIdr = (value: number) => formatCurrency(Math.round(value || 0), 'IDR');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [dashboard, setDashboard] = useState<any>(null);
@@ -51,7 +54,7 @@ export default function NgopinomicDashboardScreen() {
       setRules(rulesRes.data);
       setMouInfo(mouRes.data);
     } catch (err: any) {
-      setStatusMessage(err?.response?.data?.error || 'Gagal memuat data NGOPINOMIC.');
+      setStatusMessage(err?.response?.data?.error || t('Gagal memuat data NGOPINOMIC.', 'Failed to load NGOPINOMIC data.'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -313,10 +316,12 @@ export default function NgopinomicDashboardScreen() {
         <View style={styles.cardHeaderBetween}>
           <View>
             <View style={styles.syncRow}>
-              <Text style={styles.cardLabel}>3. Poin Ngopi</Text>
-              <Text style={styles.syncBadge}>Sinkron Ekonomi Ngopi & BMC</Text>
+              <Text style={styles.cardLabel}>{t('ngopinomic.pointsSection')}</Text>
+              <Text style={styles.syncBadge}>{t('Sinkron Ekonomi Ngopi & BMC', 'Synced with Ngopi Economy & BMC')}</Text>
             </View>
-            <Text style={styles.highlightValue}>{dashboard?.my_points?.balance ?? 0} Poin Ngopi</Text>
+            <Text style={styles.highlightValue}>
+              {formatNumber(dashboard?.my_points?.balance ?? 0)} {t('glossary.ngopiPoints')}
+            </Text>
           </View>
           <TouchableOpacity
             style={[
@@ -328,25 +333,30 @@ export default function NgopinomicDashboardScreen() {
           >
             <Text style={styles.btnText}>
               {busyAction === 'checkin'
-                ? 'Memproses...'
+                ? t('common.processing')
                 : dashboard?.my_points?.checked_in_today
-                  ? 'Sudah Check-in Hari Ini ✓'
-                  : 'Klaim Streak Harian'}
+                  ? `${t('ngopinomic.claimedToday')} ✓`
+                  : t('ngopinomic.claimDailyStreak')}
             </Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.mutedText}>
-          Total diperoleh: {dashboard?.my_points?.lifetime_earned ?? 0} | Ditukar: {dashboard?.my_points?.lifetime_redeemed ?? 0} | Streak: {dashboard?.my_points?.streak_days ?? 0} hari (Siklus Harian WIB / Asia/Jakarta: +1, +3, +5, +7, +9, +11, +20 Poin).
-          Terhubung langsung dengan Ekonomi Ngopi & BMC Token.
+          {t('ngopinomic.totalEarned', { count: formatNumber(dashboard?.my_points?.lifetime_earned ?? 0) })} |{' '}
+          {t('ngopinomic.totalRedeemed', { count: formatNumber(dashboard?.my_points?.lifetime_redeemed ?? 0) })} |{' '}
+          {t('ngopinomic.streakDays', { count: dashboard?.my_points?.streak_days ?? 0 })}{' '}
+          {t(
+            '(Siklus Harian WIB / Asia/Jakarta: +1, +3, +5, +7, +9, +11, +20 Poin). Terhubung langsung dengan Ekonomi Ngopi & BMC Token.',
+            '(Daily WIB / Asia/Jakarta Cycle: +1, +3, +5, +7, +9, +11, +20 Pts). Connected directly with Ngopi Economy & BMC Token.'
+          )}
         </Text>
       </View>
 
       {/* 4. Komisi Saya */}
       <View style={styles.card}>
-        <Text style={styles.cardLabel}>4. Komisi Saya</Text>
+        <Text style={styles.cardLabel}>{t('ngopinomic.commissionSection')}</Text>
         <View style={styles.gridRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.mutedText}>Siap Dicairkan</Text>
+            <Text style={styles.mutedText}>{t('ngopinomic.readyToWithdraw')}</Text>
             <Text style={styles.highlightValue}>{formatIdr(dashboard?.my_commissions?.available_idr)}</Text>
           </View>
           <View style={{ flex: 1 }}>

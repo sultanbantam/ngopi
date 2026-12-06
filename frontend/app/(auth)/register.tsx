@@ -147,7 +147,7 @@ export default function RegisterScreen() {
 
       await afterProfileLogin();
     } catch (err: any) {
-      setError(explainAuthError(err, 'register'));
+      setError(explainAuthError(err, 'register', lang));
       loadCaptcha();
     } finally {
       setLoading(false);

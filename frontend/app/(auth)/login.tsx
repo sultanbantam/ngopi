@@ -15,7 +15,7 @@ import { authenticateWithPi, detectPiBrowserAsync, isRunningInPiBrowser } from '
 
 
 export default function LoginScreen() {
-  const { lang, toggleLang, t } = useLanguage();
+  const { lang, toggleLang, t, syncWithProfile } = useLanguage();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -192,7 +192,7 @@ export default function LoginScreen() {
       return;
     }
     if (password.length > 128) {
-      setError('Password maksimal 128 karakter.');
+      setError(t('errors.invalidPasswordRegister'));
       return;
     }
     setLoading(true);
@@ -202,7 +202,7 @@ export default function LoginScreen() {
       const response = await axios.post(`${API_URL}/auth/login`, { username: trimmedInput, password, mfa_code: mfaCode || undefined }, { withCredentials: true, headers: { 'x-skip-auth-refresh': 'true' } });
       if (response.status === 202 || response.data?.requires_mfa) {
         setChallengeToken(response.data?.challenge_token || challengeToken);
-        setError('Masukkan kode MFA 6 digit dari aplikasi authenticator.');
+        setError(t('errors.invalidMfa'));
         return;
       }
       const { token, refresh_token: refreshToken, user } = response.data;
@@ -231,9 +231,10 @@ export default function LoginScreen() {
         });
       } catch {}
 
+      await syncWithProfile().catch(() => {});
       await afterProfileLogin();
     } catch (err: any) {
-      setError(explainAuthError(err, 'login'));
+      setError(explainAuthError(err, 'login', lang));
     } finally {
       setLoading(false);
     }

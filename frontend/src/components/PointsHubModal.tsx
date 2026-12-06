@@ -15,6 +15,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { coffee as baseCoffee } from '../theme/coffee';
 import axios from 'axios';
 import { getAuthHeaders } from '../utils/api';
+import { useLanguage } from '../utils/i18n';
 
 const coffee = {
   ...baseCoffee,
@@ -71,6 +72,7 @@ interface PointsHubModalProps {
 }
 
 export default function PointsHubModal({ visible, onClose, onOpenWatchParty }: PointsHubModalProps) {
+  const { t, formatNumber } = useLanguage();
   const [activeTab, setActiveTab] = useState<'balance' | 'premium' | 'convert' | 'cinema'>('balance');
   const [pointsData, setPointsData] = useState<UserPointsData | null>(null);
   const [transactions, setTransactions] = useState<PointsTransactionItem[]>([]);
@@ -384,9 +386,9 @@ export default function PointsHubModal({ visible, onClose, onOpenWatchParty }: P
                 <Ionicons name="sparkles" size={16} color="#FFF" />
               </View>
               <View>
-                <Text style={styles.headerTitle}>Ekonomi Ngopi & BMC Token</Text>
+                <Text style={styles.headerTitle}>{t('Ekonomi Ngopi & BMC Token', 'Ngopi Economy & BMC Token')}</Text>
                 <Text style={styles.headerSubtitle}>
-                  Saldo: {pointsData?.balance?.toLocaleString() || 0} Poin (~{( (pointsData?.balance || 0) / 1000).toFixed(2)} BMC)
+                  {t('Saldo:', 'Balance:')} {formatNumber(pointsData?.balance || 0)} {t('Poin', 'Pts')} (~{((pointsData?.balance || 0) / 1000).toFixed(2)} BMC)
                 </Text>
               </View>
             </View>
@@ -407,7 +409,7 @@ export default function PointsHubModal({ visible, onClose, onOpenWatchParty }: P
                 color={activeTab === 'balance' ? '#FFF' : coffee.textSecondary}
               />
               <Text style={[styles.tabBtnText, activeTab === 'balance' && styles.tabBtnTextActive]}>
-                Poin & Misi
+                {t('Poin & Misi', 'Points & Missions')}
               </Text>
             </TouchableOpacity>
 
@@ -421,7 +423,7 @@ export default function PointsHubModal({ visible, onClose, onOpenWatchParty }: P
                 color={activeTab === 'premium' ? '#FFF' : coffee.textSecondary}
               />
               <Text style={[styles.tabBtnText, activeTab === 'premium' && styles.tabBtnTextActive]}>
-                Katalog
+                {t('Katalog', 'Catalog')}
               </Text>
             </TouchableOpacity>
 
@@ -467,39 +469,44 @@ export default function PointsHubModal({ visible, onClose, onOpenWatchParty }: P
                   <View style={styles.balanceCard}>
                     <View style={styles.balanceTopRow}>
                       <View>
-                        <Text style={styles.balanceLabel}>Total Saldo Poin Ngopi</Text>
+                        <Text style={styles.balanceLabel}>{t('Total Saldo Poin Ngopi', 'Total Ngopi Points Balance')}</Text>
                         <Text style={styles.balanceAmount}>
-                          🪙 {pointsData?.balance?.toLocaleString() || 0}
+                          🪙 {formatNumber(pointsData?.balance || 0)}
                         </Text>
                       </View>
                       <View style={styles.streakBadge}>
-                        <Text style={styles.streakBadgeText}>🔥 {pointsData?.streak_days || 1} Hari</Text>
+                        <Text style={styles.streakBadgeText}>
+                          🔥 {pointsData?.streak_days || 1} {t('Hari', 'Days')}
+                        </Text>
                       </View>
                     </View>
 
                     <View style={styles.balanceBottomRow}>
                       <Text style={styles.lifetimeText}>
-                        Total Perolehan: {Math.max(pointsData?.lifetime || 0, pointsData?.balance || 0).toLocaleString()} Poin
+                        {t('Total Perolehan:', 'Total Earned:')} {formatNumber(Math.max(pointsData?.lifetime || 0, pointsData?.balance || 0))} {t('Poin', 'Pts')}
                       </Text>
                       <TouchableOpacity style={styles.claimStreakBtn} onPress={handleClaimStreak}>
-                        <Text style={styles.claimStreakBtnText}>Klaim Streak Harian</Text>
+                        <Text style={styles.claimStreakBtnText}>{t('ngopinomic.claimDailyStreak')}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
 
                   {/* Cara Mendapat Poin Warkop */}
-                  <Text style={styles.sectionTitle}>Cara Mendapat Poin Warkop</Text>
+                  <Text style={styles.sectionTitle}>{t('Cara Mendapat Poin Warkop', 'How to Earn Warkop Points')}</Text>
                   
                   {/* Banner Checkin 7 Hari */}
                   <View style={{ backgroundColor: 'rgba(212, 163, 115, 0.12)', borderWidth: 1, borderColor: coffee.border, borderRadius: 12, padding: 12, marginBottom: 12 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                       <Text style={{ color: coffee.accent, fontWeight: '800', fontSize: 13 }}>
-                        📅 Check-in Harian (Siklus 07.00 - 07.00 WIB)
+                        {t('📅 Check-in Harian (Siklus 07.00 - 07.00 WIB)', '📅 Daily Check-in (07:00 - 07:00 WIB Cycle)')}
                       </Text>
-                      <Text style={{ color: coffee.secondary, fontSize: 11 }}>Syarat Berturut-turut</Text>
+                      <Text style={{ color: coffee.secondary, fontSize: 11 }}>{t('Syarat Berturut-turut', 'Consecutive Streak')}</Text>
                     </View>
                     <Text style={{ color: coffee.text, fontSize: 11, lineHeight: 16, marginBottom: 8 }}>
-                      Check-in setiap hari untuk akumulasi poin makin besar. Dihitung mulai jam 07.00 sampai jam 07.00 WIB. Jika terlewat tidak check-in di hari tertentu, streak akan direset kembali ke Hari 1:
+                      {t(
+                        'Check-in setiap hari untuk akumulasi poin makin besar. Dihitung mulai jam 07.00 sampai jam 07.00 WIB. Jika terlewat tidak check-in di hari tertentu, streak akan direset kembali ke Hari 1:',
+                        'Check in every day for bigger point rewards. Counted from 07:00 to 07:00 WIB. Missing a day resets the streak back to Day 1:'
+                      )}
                     </Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between' }}>
                       {[

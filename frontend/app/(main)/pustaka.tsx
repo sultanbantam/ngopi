@@ -16,6 +16,7 @@ import axios from 'axios';
 import { coffee } from '../../src/theme/coffee';
 import { API_URL, getStoredToken } from '../../src/utils/session';
 import { payWithPi } from '../../src/utils/piSdk';
+import { useLanguage } from '../../src/utils/i18n';
 
 interface LibraryWork {
   id: string;
@@ -47,17 +48,17 @@ interface LibraryChapter {
 }
 
 const CATEGORIES = [
-  { key: 'all', label: 'Semua' },
-  { key: 'fiksi', label: 'Fiksi' },
-  { key: 'novel', label: 'Novel' },
-  { key: 'cerita', label: 'Cerita' },
-  { key: 'dongeng', label: 'Dongeng' },
-  { key: 'diary', label: 'Diary' },
-  { key: 'esai', label: 'Esai' },
-  { key: 'puisi', label: 'Puisi' },
-  { key: 'edukasi', label: 'Edukasi' },
-  { key: 'komunitas', label: 'Komunitas' },
-];
+  { key: 'all', labelKey: 'pustaka.categories.all' },
+  { key: 'fiksi', labelKey: 'pustaka.categories.fiction' },
+  { key: 'novel', labelKey: 'pustaka.categories.novel' },
+  { key: 'cerita', labelKey: 'pustaka.categories.story' },
+  { key: 'dongeng', labelKey: 'pustaka.categories.folktale' },
+  { key: 'diary', labelKey: 'pustaka.categories.diary' },
+  { key: 'esai', labelKey: 'pustaka.categories.essay' },
+  { key: 'puisi', labelKey: 'pustaka.categories.poetry' },
+  { key: 'edukasi', labelKey: 'pustaka.categories.education' },
+  { key: 'komunitas', labelKey: 'pustaka.categories.community' },
+] as const;
 
 const showAlert = (title: string, msg: string) => {
   if (Platform.OS === 'web') {
@@ -68,6 +69,7 @@ const showAlert = (title: string, msg: string) => {
 };
 
 export default function PustakaScreen() {
+  const { t } = useLanguage();
   const [tab, setTab] = useState<'library' | 'studio'>('library');
   const [works, setWorks] = useState<LibraryWork[]>([]);
   const [loading, setLoading] = useState(true);
@@ -253,11 +255,11 @@ export default function PustakaScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={{ color: '#D4AF37', fontWeight: '700' }}>← Kembali</Text>
+          <Text style={{ color: '#D4AF37', fontWeight: '700' }}>← {t('common.back')}</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>📚 Ngopi Pustaka</Text>
-          <Text style={styles.headerSub}>Perpustakaan Komunitas & Studio Penulis</Text>
+          <Text style={styles.headerTitle}>📚 {t('pustaka.title')}</Text>
+          <Text style={styles.headerSub}>{t('pustaka.subtitle')}</Text>
         </View>
       </View>
 
@@ -267,13 +269,13 @@ export default function PustakaScreen() {
           style={[styles.tabBtn, tab === 'library' && styles.tabBtnActive]}
           onPress={() => setTab('library')}
         >
-          <Text style={[styles.tabText, tab === 'library' && styles.tabTextActive]}>📚 Perpustakaan</Text>
+          <Text style={[styles.tabText, tab === 'library' && styles.tabTextActive]}>📚 {t('pustaka.libraryTab')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tabBtn, tab === 'studio' && styles.tabBtnActive]}
           onPress={() => setTab('studio')}
         >
-          <Text style={[styles.tabText, tab === 'studio' && styles.tabTextActive]}>✍️ Studio Penulis</Text>
+          <Text style={[styles.tabText, tab === 'studio' && styles.tabTextActive]}>✍️ {t('pustaka.studioTab')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -281,7 +283,7 @@ export default function PustakaScreen() {
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
           <TextInput
             style={styles.input}
-            placeholder="Cari judul buku, esai, puisi, atau nama penulis..."
+            placeholder={t('Cari judul buku, esai, puisi, atau nama penulis...', 'Search book titles, essays, poetry, or authors...')}
             placeholderTextColor={coffee.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -296,7 +298,7 @@ export default function PustakaScreen() {
                   onPress={() => setCategory(c.key)}
                   style={[styles.catChip, category === c.key && styles.catChipActive]}
                 >
-                  <Text style={[styles.catText, category === c.key && styles.catTextActive]}>{c.label}</Text>
+                  <Text style={[styles.catText, category === c.key && styles.catTextActive]}>{t(c.labelKey)}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -371,7 +373,7 @@ export default function PustakaScreen() {
                       onPress={() => setNewCategory(c.key)}
                       style={[styles.catChip, newCategory === c.key && styles.catChipActive]}
                     >
-                      <Text style={[styles.catText, newCategory === c.key && styles.catTextActive]}>{c.label}</Text>
+                      <Text style={[styles.catText, newCategory === c.key && styles.catTextActive]}>{t(c.labelKey)}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>

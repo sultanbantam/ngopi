@@ -1,44 +1,51 @@
+import { translateKey, type SupportedLocale } from '../../locales';
+
 type ApiErrorDetail = { field?: string; message?: string };
 
-export const explainAuthError = (error: any, action: 'login' | 'register') => {
+export const explainAuthError = (
+  error: any,
+  action: 'login' | 'register',
+  lang: SupportedLocale = 'id'
+) => {
   const status = error?.response?.status;
   const data = error?.response?.data;
-  const details = Array.isArray(data?.details) ? data.details as ApiErrorDetail[] : [];
+  const details = Array.isArray(data?.details) ? (data.details as ApiErrorDetail[]) : [];
   const firstField = details[0]?.field;
   const rawMessage = String(details[0]?.message || data?.error || '').toLowerCase();
 
   if (!error?.response) {
-    return 'Tidak dapat terhubung ke server. Periksa koneksi internet, lalu coba lagi.';
+    return translateKey(lang, 'errors.network');
   }
   if (status === 429) {
-    return 'Terlalu banyak percobaan. Tunggu beberapa menit sebelum mencoba kembali.';
+    return translateKey(lang, 'errors.rateLimit');
   }
   if (status >= 500) {
-    return 'Server sedang mengalami gangguan. Akun kamu tidak berubah; silakan coba lagi beberapa saat lagi.';
+    return translateKey(lang, 'errors.serverError');
   }
   if (action === 'login' && status === 401) {
-    return 'Username atau password tidak cocok. Periksa ejaan username dan pastikan password benar.';
+    return translateKey(lang, 'errors.invalidCredentials');
   }
   if (action === 'register' && status === 409) {
-    return 'Username sudah digunakan. Pilih username lain atau masuk melalui halaman Login.';
+    return translateKey(lang, 'errors.usernameTaken');
   }
   if (firstField === 'mfa_code' || rawMessage.includes('mfa')) {
-    return 'Kode MFA harus berisi 6 angka dari aplikasi authenticator.';
+    return translateKey(lang, 'errors.invalidMfa');
   }
   if (firstField === 'password' || rawMessage.includes('password')) {
-    return action === 'register' ? 'Password minimal 8 karakter dan maksimal 128 karakter.' : 'Password wajib diisi.';
+    return translateKey(
+      lang,
+      action === 'register' ? 'errors.invalidPasswordRegister' : 'errors.passwordRequired'
+    );
   }
   if (firstField === 'username' || rawMessage.includes('username')) {
-    return 'Username harus 3-30 karakter: huruf kecil, angka, titik, garis bawah, atau tanda minus.';
+    return translateKey(lang, 'errors.invalidUsername');
   }
   if (firstField === 'display_name' || rawMessage.includes('display_name')) {
-    return 'Nama tampilan wajib diisi dan maksimal 50 karakter.';
+    return translateKey(lang, 'errors.invalidDisplayName');
   }
   if (firstField === 'public_key' || rawMessage.includes('public_key')) {
-    return 'Kunci keamanan perangkat gagal dibuat. Muat ulang halaman lalu coba mendaftar kembali.';
+    return translateKey(lang, 'errors.publicKeyFailed');
   }
 
-  return action === 'login'
-    ? 'Login gagal. Periksa data akun dan coba kembali.'
-    : 'Pendaftaran gagal. Periksa kembali semua data lalu coba lagi.';
+  return translateKey(lang, action === 'login' ? 'errors.loginFailed' : 'errors.registerFailed');
 };

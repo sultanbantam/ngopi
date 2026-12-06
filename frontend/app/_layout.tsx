@@ -5,7 +5,8 @@ import { Stack, ErrorBoundaryProps } from 'expo-router';
 import '../src/interceptors/axios.interceptor';
 import * as serviceWorkerRegistration from '../src/serviceWorkerRegistration';
 import NgopiWebViewContainer from '../src/components/NgopiWebViewContainer';
-import { LanguageProvider } from '../src/utils/i18n';
+import { LanguageProvider, resolveInitialLocale } from '../src/utils/i18n';
+import { translateKey } from '../locales';
 
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const handleHardReset = async () => {
@@ -28,17 +29,29 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
     retry();
   };
 
+  const errorLang =
+    Platform.OS === 'web' && typeof window !== 'undefined'
+      ? resolveInitialLocale({
+          storedLang: window.localStorage?.getItem('ngopi_lang'),
+          navigatorLang: window.navigator?.language,
+        })
+      : 'id';
+
   return (
     <View style={{ flex: 1, backgroundColor: '#120D08', justifyContent: 'center', alignItems: 'center', padding: 24, gap: 14 }}>
-      <Text style={{ color: '#F5E6D3', fontSize: 20, fontWeight: '900' }}>Terjadi Gangguan Tampilan</Text>
+      <Text style={{ color: '#F5E6D3', fontSize: 20, fontWeight: '900' }}>
+        {translateKey(errorLang, 'common.renderErrorTitle')}
+      </Text>
       <Text style={{ color: '#CBD5E1', fontSize: 13, textAlign: 'center' }}>
-        {error?.message || 'Unexpected application error'}
+        {error?.message || translateKey(errorLang, 'common.error')}
       </Text>
       <TouchableOpacity
         onPress={handleHardReset}
         style={{ backgroundColor: '#D4AF37', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10 }}
       >
-        <Text style={{ color: '#1A120B', fontWeight: '900' }}>Muat Ulang & Bersihkan Cache</Text>
+        <Text style={{ color: '#1A120B', fontWeight: '900' }}>
+          {translateKey(errorLang, 'common.reloadAndClearCache')}
+        </Text>
       </TouchableOpacity>
     </View>
   );

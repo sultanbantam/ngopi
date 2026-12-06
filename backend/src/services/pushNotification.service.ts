@@ -18,7 +18,10 @@ export interface PushDispatchPayload {
   persistInbox?: boolean;
   title: string;
   body: string;
+  titleEn?: string;
+  bodyEn?: string;
   privateFallbackBody?: string;
+  privateFallbackBodyEn?: string;
   data?: Record<string, any>;
   dedupKey?: string;
   priority?: 'default' | 'normal' | 'high';
@@ -247,6 +250,45 @@ class PushNotificationService {
     return false;
   }
 
+  public async getRecipientLocale(userId: string): Promise<'id' | 'en'> {
+    try {
+      const settings = await (prisma as any).userSettings?.findUnique?.({
+        where: { user_id: userId },
+        select: { preferred_language: true },
+      });
+      return settings?.preferred_language === 'en' ? 'en' : 'id';
+    } catch {
+      return 'id';
+    }
+  }
+
+  private localizeSystemPhrase(text: string, locale: 'id' | 'en'): string {
+    if (locale !== 'en' || !text) return text;
+    const exactMap: Record<string, string> = {
+      'Pesan baru masuk': 'New message received',
+      'Pesan baru': 'New message',
+      'Panggilan Suara Masuk': 'Incoming Voice Call',
+      'Panggilan Video Masuk': 'Incoming Video Call',
+      'Panggilan Suara Tak Terjawab': 'Missed Voice Call',
+      'Panggilan Video Tak Terjawab': 'Missed Video Call',
+      'Check-in Harian Ngopi Berhasil ☕': 'Ngopi Daily Check-in Successful ☕',
+      'Waktunya Check-in Harian Ngopi ☕': 'Time for Ngopi Daily Check-in ☕',
+      'Transfer Poin Ngopi Diterima': 'Ngopi Points Transfer Received',
+      'Apresiasi Karya di Ngopi Pustaka': 'Work Tipped in Ngopi Library',
+      'Karya Diterbitkan di Ngopi Pustaka 📚': 'Work Published in Ngopi Library 📚',
+    };
+    if (exactMap[text]) return exactMap[text];
+    return text
+      .replace(/^Panggilan suara masuk dari /i, 'Incoming voice call from ')
+      .replace(/^Panggilan video masuk dari /i, 'Incoming video call from ')
+      .replace(/^Anda melewatkan panggilan suara dari /i, 'You missed a voice call from ')
+      .replace(/^Anda melewatkan panggilan video dari /i, 'You missed a video call from ')
+      .replace(/^Anda menerima \+/, 'You received +')
+      .replace(/ Poin Ngopi dari /g, ' Ngopi Points from ')
+      .replace(/^Anda mendapatkan \+/, 'You earned +')
+      .replace(/ Poin Ngopi \(Streak hari ke-(\d+)\)\./g, ' Ngopi Points (Day $1 streak).');
+  }
+
   public async sendToUser(payload: PushDispatchPayload): Promise<{
     sent: number;
     skippedReason?: string;
@@ -297,11 +339,24 @@ class PushNotificationService {
     const notificationId = crypto.randomUUID();
     const category = inferNotificationCategory(payload.channelId, eventType, payload.category);
 
+    const recipientLocale = await this.getRecipientLocale(payload.recipientUserId);
+    const localizedTitle =
+      recipientLocale === 'en'
+        ? payload.titleEn || this.localizeSystemPhrase(payload.title, 'en')
+        : payload.title;
+    const localizedBody =
+      recipientLocale === 'en'
+        ? payload.bodyEn || this.localizeSystemPhrase(payload.body, 'en')
+        : payload.body;
+    const localizedFallback =
+      recipientLocale === 'en'
+        ? payload.privateFallbackBodyEn ||
+          (payload.privateFallbackBody ? this.localizeSystemPhrase(payload.privateFallbackBody, 'en') : undefined)
+        : payload.privateFallbackBody;
+
     // Privacy default: hide private chat content on lock screen unless user opted into previews
     const effectiveBody =
-      payload.privateFallbackBody && !prefs.show_message_preview
-        ? payload.privateFallbackBody
-        : payload.body;
+      localizedFallback && !prefs.show_message_preview ? localizedFallback : localizedBody;
 
     // Persist to Notification Inbox from the exact same event (skip transient incoming call ringing)
     const shouldPersistInbox =
@@ -318,7 +373,7 @@ class PushNotificationService {
             category,
             event_type: eventType,
             channel_id: payload.channelId,
-            title: payload.title,
+            title: localizedTitle,
             body: effectiveBody,
             route_path: safeRoutePath,
             metadata: {
@@ -346,7 +401,7 @@ class PushNotificationService {
       .map((t: { id: string; token: string }) => ({
         to: t.token,
         sound: 'default',
-        title: payload.title,
+        title: localizedTitle,
         body: effectiveBody,
         channelId: payload.channelId,
         priority: payload.priority || (payload.channelId === 'ngopi_calls' ? 'high' : 'default'),

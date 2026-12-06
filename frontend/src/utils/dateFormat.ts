@@ -1,10 +1,15 @@
+import type { SupportedLocale } from '../../locales';
+
 /**
- * Standarisasi Format Tanggal & Waktu (UX-02):
- * - Hari ini: 06:22
- * - Kemarin: Kemarin, 06:22
- * - Lebih dari 2 hari: 29 Sep, 06:22
+ * Locale-aware date & time formatting for chat messages and lists:
+ * - Today: 06:22
+ * - Yesterday: Kemarin, 06:22 (id) / Yesterday, 06:22 (en)
+ * - Older: 29 Sep, 06:22
  */
-export const formatMessageTime = (dateInput: string | number | Date | null | undefined): string => {
+export const formatMessageTime = (
+  dateInput: string | number | Date | null | undefined,
+  lang: SupportedLocale = 'id'
+): string => {
   if (!dateInput) return '';
   const date = new Date(dateInput);
   if (isNaN(date.getTime())) return '';
@@ -32,15 +37,19 @@ export const formatMessageTime = (dateInput: string | number | Date | null | und
     date.getFullYear() === yesterday.getFullYear();
 
   if (isYesterday) {
-    return `Kemarin, ${timeStr}`;
+    return lang === 'en' ? `Yesterday, ${timeStr}` : `Kemarin, ${timeStr}`;
   }
 
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const day = date.getDate();
-  const month = MONTHS[date.getMonth()];
+  const month = (lang === 'en' ? MONTHS_EN : MONTHS_ID)[date.getMonth()];
   return `${day} ${month}, ${timeStr}`;
 };
 
-export const formatChatListTime = (dateInput: string | number | Date | null | undefined): string => {
-  return formatMessageTime(dateInput);
+export const formatChatListTime = (
+  dateInput: string | number | Date | null | undefined,
+  lang: SupportedLocale = 'id'
+): string => {
+  return formatMessageTime(dateInput, lang);
 };

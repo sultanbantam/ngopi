@@ -142,6 +142,8 @@ class CheckinReminderService {
           category: 'ngopinomic',
           title: 'Waktunya Check-in Harian Ngopi ☕',
           body: 'Jangan lewatkan streak Poin Ngopi hari ini! Ketuk untuk check-in.',
+          titleEn: 'Time for Ngopi Daily Check-in ☕',
+          bodyEn: "Don't miss your Ngopi Points streak today! Tap to check in.",
           data: {
             routePath: '/ngopinomic',
             type: 'checkin_reminder',
@@ -159,6 +161,8 @@ class CheckinReminderService {
             persistInbox: false,
             title: 'Waktunya Check-in Harian Ngopi ☕',
             body: 'Jangan lewatkan streak Poin Ngopi hari ini! Ketuk untuk check-in.',
+            titleEn: 'Time for Ngopi Daily Check-in ☕',
+            bodyEn: "Don't miss your Ngopi Points streak today! Tap to check in.",
             data: {
               routePath: '/ngopinomic',
               type: 'checkin_reminder',
