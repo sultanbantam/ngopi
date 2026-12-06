@@ -310,8 +310,23 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleLang = useCallback(() => {
-    setLang(lang === 'id' ? 'en' : 'id');
-  }, [lang, setLang]);
+    setLangState((prev) => {
+      const next: AppLanguage = prev === 'id' ? 'en' : 'id';
+      explicitLocalChangeRef.current = true;
+      persistLocal(next);
+      getValidAccessToken()
+        .then((token) => {
+          if (!token) return;
+          return axios.post(
+            `${API_URL}/settings`,
+            { preferred_language: next },
+            { headers: { Authorization: `Bearer ${token}` }, timeout: 6000 }
+          );
+        })
+        .catch(() => {});
+      return next;
+    });
+  }, [persistLocal]);
 
   const tk = useCallback(
     (key: TranslationKey | string, params?: Record<string, string | number>) =>

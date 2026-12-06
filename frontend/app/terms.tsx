@@ -17,40 +17,55 @@ export default function TermsOfServiceScreen() {
       </View>
       <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
         <Text style={styles.title}>{t('Syarat & Ketentuan Ngopi', 'Ngopi Terms & Conditions')}</Text>
-        <Text style={styles.tagline}>"ngobrol paling intim" — https://ngopi.top</Text>
-        <Text style={styles.date}>Terakhir diperbarui: 10 Oktober 2026</Text>
+        <Text style={styles.tagline}>{t('"ngobrol paling intim" — https://ngopi.top', '"most intimate conversations" — https://ngopi.top')}</Text>
+        <Text style={styles.date}>{t('Terakhir diperbarui: 10 Oktober 2026', 'Last updated: October 10, 2026')}</Text>
 
-        <Text style={styles.sectionTitle}>1. Penerimaan Ketentuan</Text>
+        <Text style={styles.sectionTitle}>{t('1. Penerimaan Ketentuan', '1. Acceptance of Terms')}</Text>
         <Text style={styles.paragraph}>
-          Dengan mendaftar, mengakses, atau menggunakan aplikasi Ngopi, Anda menyetujui untuk terikat dengan Syarat dan Ketentuan ini. Jika Anda tidak menyetujui ketentuan ini, Anda dipersilakan untuk tidak menggunakan layanan kami.
+          {t(
+            'Dengan mendaftar, mengakses, atau menggunakan aplikasi Ngopi, Anda menyetujui untuk terikat dengan Syarat dan Ketentuan ini. Jika Anda tidak menyetujui ketentuan ini, Anda dipersilakan untuk tidak menggunakan layanan kami.',
+            'By registering, accessing, or using the Ngopi application, you agree to be bound by these Terms & Conditions. If you do not agree, please discontinue use of our services.'
+          )}
         </Text>
 
-        <Text style={styles.sectionTitle}>2. Deskripsi Layanan</Text>
+        <Text style={styles.sectionTitle}>{t('2. Deskripsi Layanan', '2. Service Description')}</Text>
         <Text style={styles.paragraph}>
-          Ngopi adalah platform komunikasi privat dan warkop virtual yang mengedepankan obrolan tenang, autentik, dan bebas tekanan media sosial. Fitur mencakup pesan terenkripsi ujung-ke-ujung (E2EE), Jukebox Warung, Suara Latar (Ambient), panggilan suara/video sejawat, dan integrasi mikro-transaksi Bamboochain (BMC).
+          {t(
+            'Ngopi adalah platform komunikasi privat dan warkop virtual yang mengedepankan obrolan tenang, autentik, dan bebas tekanan media sosial. Fitur mencakup pesan terenkripsi ujung-ke-ujung (E2EE), Jukebox Warung, Suara Latar (Ambient), panggilan suara/video sejawat, dan integrasi mikro-transaksi Bamboochain (BMC).',
+            'Ngopi is a private communication platform and virtual coffee lounge focused on calm, authentic conversation without social-media noise. Features include end-to-end encrypted messaging (E2EE), Lounge Jukebox, Ambient Sounds, peer voice/video calls, and Bamboochain (BMC) micro-transaction integration.'
+          )}
         </Text>
 
-        <Text style={styles.sectionTitle}>3. Tata Krama Warung Kopi & Etika Pengguna</Text>
+        <Text style={styles.sectionTitle}>{t('3. Tata Krama Warung Kopi & Etika Pengguna', '3. Coffee Lounge Etiquette & User Conduct')}</Text>
         <Text style={styles.paragraph}>
-          Kami menjunjung tinggi kenyamanan bersama seperti suasana nongkrong di warkop yang ramah dan saling menghargai. Pengguna dilarang keras untuk:{"\n"}
-          - Mengirim spam, phishing, penipuan, atau materi yang melanggar hukum.{"\n"}
-          - Melakukan pelecehan, ancaman, atau ujaran kebencian kepada pengguna lain.{"\n"}
-          - Berupaya merusak infrastruktur, mengeksploitasi bug sistem, atau menyebarkan malware.
+          {t(
+            'Kami menjunjung tinggi kenyamanan bersama seperti suasana nongkrong di warkop yang ramah dan saling menghargai. Pengguna dilarang keras untuk:\n- Mengirim spam, phishing, penipuan, atau materi yang melanggar hukum.\n- Melakukan pelecehan, ancaman, atau ujaran kebencian kepada pengguna lain.\n- Berupaya merusak infrastruktur, mengeksploitasi bug sistem, atau menyebarkan malware.',
+            'We uphold mutual respect and a warm lounge atmosphere. Users are strictly prohibited from:\n- Sending spam, phishing, fraud, or unlawful content.\n- Harassing, threatening, or directing hate speech at other users.\n- Attempting to damage infrastructure, exploit bugs, or distribute malware.'
+          )}
         </Text>
 
-        <Text style={styles.sectionTitle}>4. Kepemilikan Konten & Kunci Privat</Text>
+        <Text style={styles.sectionTitle}>{t('4. Kepemilikan Konten & Kunci Privat', '4. Content Ownership & Private Keys')}</Text>
         <Text style={styles.paragraph}>
-          Anda memegang kendali penuh atas akun dan konten Anda. Karena Ngopi menggunakan enkripsi ujung-ke-ujung, Anda bertanggung jawab menjaga keamanan kunci sandi dan cadangan data perangkat Anda.
+          {t(
+            'Anda memegang kendali penuh atas akun dan konten Anda. Karena Ngopi menggunakan enkripsi ujung-ke-ujung, Anda bertanggung jawab menjaga keamanan kunci sandi dan cadangan data perangkat Anda.',
+            'You retain full control over your account and content. Because Ngopi uses end-to-end encryption, you are responsible for safeguarding your passkeys and device backups.'
+          )}
         </Text>
 
-        <Text style={styles.sectionTitle}>5. Fitur Warung & Jukebox</Text>
+        <Text style={styles.sectionTitle}>{t('5. Fitur Warung & Jukebox', '5. Lounge & Jukebox Features')}</Text>
         <Text style={styles.paragraph}>
-          Musik dan audio yang diputar melalui Jukebox Warung dan Ambient Sound ditujukan untuk hiburan bersama dalam komunitas warkop secara wajar. Hak cipta lagu tetap milik pencipta/penyedia aslinya.
+          {t(
+            'Musik dan audio yang diputar melalui Jukebox Warung dan Ambient Sound ditujukan untuk hiburan bersama dalam komunitas warkop secara wajar. Hak cipta lagu tetap milik pencipta/penyedia aslinya.',
+            'Music and audio played through the Lounge Jukebox and Ambient Sound are intended for reasonable shared community enjoyment. Copyright remains with the original creators/providers.'
+          )}
         </Text>
 
-        <Text style={styles.sectionTitle}>6. Perubahan Ketentuan</Text>
+        <Text style={styles.sectionTitle}>{t('6. Perubahan Ketentuan', '6. Changes to Terms')}</Text>
         <Text style={styles.paragraph}>
-          Kami dapat memperbarui Syarat dan Ketentuan ini sewaktu-waktu demi meningkatkan kenyamanan dan keamanan pengguna. Pembaruan akan selalu diumumkan secara transparan di aplikasi.
+          {t(
+            'Kami dapat memperbarui Syarat dan Ketentuan ini sewaktu-waktu demi meningkatkan kenyamanan dan keamanan pengguna. Pembaruan akan selalu diumumkan secara transparan di aplikasi.',
+            'We may update these Terms & Conditions from time to time to improve user comfort and security. Updates will always be announced transparently within the app.'
+          )}
         </Text>
       </ScrollView>
     </View>

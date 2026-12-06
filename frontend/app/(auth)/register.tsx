@@ -40,7 +40,11 @@ export default function RegisterScreen() {
       setCaptchaQuestion(res.data?.question || 'Verifikasi Manusia: Berapa 2 + 3?');
       setCaptchaAnswer('');
     } catch {
-      setCaptchaQuestion('Gagal memuat verifikasi anti-bot. Ketuk Muat Ulang.');
+      setCaptchaQuestion(
+        lang === 'en'
+          ? 'Failed to load anti-bot verification. Tap Reload.'
+          : 'Gagal memuat verifikasi anti-bot. Ketuk Muat Ulang.'
+      );
     }
   };
 
@@ -289,7 +293,12 @@ export default function RegisterScreen() {
         >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <Text style={{ color: '#D4AF37', fontSize: 12, fontWeight: '700' }}>
-              🛡️ {captchaQuestion || t('Memuat tantangan anti-bot...', 'Loading human verification...')}
+              🛡️{' '}
+              {captchaQuestion
+                ? lang === 'en'
+                  ? captchaQuestion.replace(/^Verifikasi Manusia:\s*Berapa\s*/i, 'Human Verification: What is ')
+                  : captchaQuestion
+                : t('Memuat tantangan anti-bot...', 'Loading human verification...')}
             </Text>
             <TouchableOpacity onPress={loadCaptcha}>
               <Text style={{ color: '#38BDF8', fontSize: 12, fontWeight: '700' }}>↻ {t('Ganti', 'Refresh')}</Text>
