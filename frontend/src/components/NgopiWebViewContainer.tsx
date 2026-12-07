@@ -285,6 +285,21 @@ export default function NgopiWebViewContainer() {
       })
       .catch(() => {});
 
+    const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+      const data = notification?.request?.content?.data as any;
+      const notifType = String(data?.type || '');
+      if (notifType === 'incoming_voice_call' || notifType === 'incoming_video_call') {
+        const expiresAt = Number(data?.expiresAt || 0);
+        if (expiresAt > 0 && Date.now() > expiresAt) return;
+        const safeRoute = sanitizeNgopiRoutePath(data?.routePath);
+        if (safeRoute && safeRoute.startsWith('/call/') && isWebReadyRef.current) {
+          const target = `${WEB_APP_URL}${safeRoute}`;
+          setCurrentUrl(target);
+          webViewRef.current?.injectJavaScript(`window.location.href = ${JSON.stringify(target)}; true;`);
+        }
+      }
+    });
+
     const tapSub = Notifications.addNotificationResponseReceivedListener((response) => {
       navigateFromNotification(response);
     });
@@ -303,6 +318,7 @@ export default function NgopiWebViewContainer() {
     });
 
     return () => {
+      receivedSub.remove();
       tapSub.remove();
       tokenRefreshSub.remove();
     };
@@ -514,6 +530,7 @@ export default function NgopiWebViewContainer() {
           ).catch(() => {});
         }
       } else if (data.type === 'NGOPI_CALL_ENDED') {
+        Notifications.dismissAllNotificationsAsync().catch(() => {});
         const mod = NativeModules?.CekkesBackgroundModule;
         if (mod && typeof mod.stopIncomingCallAlert === 'function') {
           mod.stopIncomingCallAlert().catch(() => {});

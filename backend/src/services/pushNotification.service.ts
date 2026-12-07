@@ -25,6 +25,16 @@ export interface PushDispatchPayload {
   data?: Record<string, any>;
   dedupKey?: string;
   priority?: 'default' | 'normal' | 'high';
+  ttlSeconds?: number;
+  expirationEpochSec?: number;
+  collapseKey?: string;
+  categoryId?: string;
+  interruptionLevel?: 'passive' | 'active' | 'time-sensitive' | 'critical';
+  contentAvailable?: boolean;
+  mutableContent?: boolean;
+  callId?: string;
+  callCreatedAt?: number;
+  maxRetries?: number;
 }
 
 function inferNotificationCategory(
@@ -270,8 +280,12 @@ class PushNotificationService {
       'Pesan baru di Warung Kopi': 'New message in Coffee Lounge',
       'Panggilan Suara Masuk': 'Incoming Voice Call',
       'Panggilan Video Masuk': 'Incoming Video Call',
+      'Panggilan suara masuk': 'Incoming Voice Call',
+      'Panggilan video masuk': 'Incoming Video Call',
       'Panggilan Suara Tak Terjawab': 'Missed Voice Call',
       'Panggilan Video Tak Terjawab': 'Missed Video Call',
+      'Panggilan tak terjawab': 'Missed Voice Call',
+      'Video call tak terjawab': 'Missed Video Call',
       'Check-in Harian Ngopi Berhasil ☕': 'Ngopi Daily Check-in Successful ☕',
       'Waktunya Check-in Harian Ngopi ☕': 'Time for Ngopi Daily Check-in ☕',
       'Transfer Poin Ngopi Diterima': 'Ngopi Points Transfer Received',
@@ -300,6 +314,7 @@ class PushNotificationService {
     skippedReason?: string;
     errors?: string[];
   }> {
+    const pushQueuedAt = Date.now();
     if (!payload.recipientUserId) return { sent: 0, skippedReason: 'missing_recipient' };
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{8}-/i.test(payload.recipientUserId)) {
       return { sent: 0, skippedReason: 'invalid_combined_recipient' };
@@ -311,7 +326,14 @@ class PushNotificationService {
       return { sent: 0, skippedReason: 'deduplicated' };
     }
 
-    const prefs = await this.getPreferences(payload.recipientUserId);
+    const [prefs, recipientLocale, activeTokens] = await Promise.all([
+      this.getPreferences(payload.recipientUserId),
+      this.getRecipientLocale(payload.recipientUserId),
+      prisma.devicePushToken.findMany({
+        where: { user_id: payload.recipientUserId, is_active: true },
+        select: { id: true, token: true },
+      }),
+    ]);
 
     // Check channel preference
     if (payload.channelId === 'ngopi_messages' && !prefs.messages_enabled) {
@@ -342,10 +364,10 @@ class PushNotificationService {
 
     const safeRoutePath = sanitizeRoutePath(payload.data?.routePath);
     const eventType = String(payload.data?.type || payload.channelId);
+    const isIncomingCall = eventType === 'incoming_voice_call' || eventType === 'incoming_video_call';
     const notificationId = crypto.randomUUID();
     const category = inferNotificationCategory(payload.channelId, eventType, payload.category);
 
-    const recipientLocale = await this.getRecipientLocale(payload.recipientUserId);
     const localizedTitle =
       recipientLocale === 'en'
         ? payload.titleEn || this.localizeSystemPhrase(payload.title, 'en')
@@ -364,14 +386,75 @@ class PushNotificationService {
     const effectiveBody =
       localizedFallback && !prefs.show_message_preview ? localizedFallback : localizedBody;
 
-    // Persist to Notification Inbox from the exact same event (skip transient incoming call ringing)
+    if (activeTokens.length === 0) {
+      if ((payload.persistInbox ?? !isIncomingCall) && (prisma as any).notificationItem?.create) {
+        (prisma as any).notificationItem
+          .create({
+            data: {
+              id: notificationId,
+              user_id: payload.recipientUserId,
+              category,
+              event_type: eventType,
+              channel_id: payload.channelId,
+              title: localizedTitle,
+              body: effectiveBody,
+              route_path: safeRoutePath,
+              metadata: {
+                ...(payload.data || {}),
+                routePath: safeRoutePath,
+                type: eventType,
+              },
+              dedup_key: payload.dedupKey || null,
+            },
+          })
+          .catch(() => {});
+      }
+      return { sent: 0, skippedReason: 'no_active_devices' };
+    }
+
+    const ttlSeconds = payload.ttlSeconds ?? (isIncomingCall ? 60 : undefined);
+    const expirationEpochSec =
+      payload.expirationEpochSec ??
+      (ttlSeconds ? Math.floor(Date.now() / 1000) + ttlSeconds : undefined);
+
+    const expoMessages = activeTokens
+      .filter((t: { id: string; token: string }) => t.token.startsWith('ExponentPushToken[') || t.token.startsWith('ExpoPushToken['))
+      .map((t: { id: string; token: string }) => ({
+        to: t.token,
+        sound: 'default',
+        title: localizedTitle,
+        body: effectiveBody,
+        channelId: payload.channelId,
+        priority: payload.priority || (payload.channelId === 'ngopi_calls' ? 'high' : 'default'),
+        ...(ttlSeconds !== undefined ? { ttl: ttlSeconds } : {}),
+        ...(expirationEpochSec !== undefined ? { expiration: expirationEpochSec } : {}),
+        ...(payload.collapseKey ? { collapseKey: payload.collapseKey } : {}),
+        ...(payload.categoryId ? { categoryId: payload.categoryId } : {}),
+        ...(payload.interruptionLevel ? { interruptionLevel: payload.interruptionLevel } : {}),
+        ...(payload.contentAvailable ? { _contentAvailable: true } : {}),
+        ...(payload.mutableContent ? { mutableContent: true } : {}),
+        data: {
+          ...(payload.data || {}),
+          routePath: safeRoutePath,
+          channelId: payload.channelId,
+          notificationId,
+          type: eventType,
+          pushQueuedAt,
+        },
+      }));
+
+    if (expoMessages.length === 0) {
+      return { sent: 0, skippedReason: 'no_expo_push_tokens' };
+    }
+
+    // Persist to Notification Inbox asynchronously so DB write never delays push delivery
     const shouldPersistInbox =
       payload.persistInbox !== undefined
         ? payload.persistInbox
-        : eventType !== 'incoming_voice_call' && eventType !== 'incoming_video_call';
+        : !isIncomingCall;
 
     if (shouldPersistInbox && (prisma as any).notificationItem?.create) {
-      await (prisma as any).notificationItem
+      (prisma as any).notificationItem
         .create({
           data: {
             id: notificationId,
@@ -393,95 +476,103 @@ class PushNotificationService {
         .catch(() => {});
     }
 
-    const activeTokens = await prisma.devicePushToken.findMany({
-      where: { user_id: payload.recipientUserId, is_active: true },
-      select: { id: true, token: true },
-    });
-
-    if (activeTokens.length === 0) {
-      return { sent: 0, skippedReason: 'no_active_devices' };
-    }
-
-    const expoMessages = activeTokens
-      .filter((t: { id: string; token: string }) => t.token.startsWith('ExponentPushToken[') || t.token.startsWith('ExpoPushToken['))
-      .map((t: { id: string; token: string }) => ({
-        to: t.token,
-        sound: 'default',
-        title: localizedTitle,
-        body: effectiveBody,
-        channelId: payload.channelId,
-        priority: payload.priority || (payload.channelId === 'ngopi_calls' ? 'high' : 'default'),
-        data: {
-          ...(payload.data || {}),
-          routePath: safeRoutePath,
-          channelId: payload.channelId,
-          notificationId,
-          type: eventType,
-        },
-      }));
-
-    if (expoMessages.length === 0) {
-      return { sent: 0, skippedReason: 'no_expo_push_tokens' };
-    }
-
     const errors: string[] = [];
     const ticketTokenMap = new Map<string, string>();
     let sentCount = 0;
+    let retryCount = 0;
+    const maxRetries = payload.maxRetries ?? (isIncomingCall ? 1 : 0);
+    const pushSentAt = Date.now();
+    let pushProviderAcceptedAt: number | undefined;
 
     // Send in batches of 100 per Expo Push API spec
     for (let i = 0; i < expoMessages.length; i += 100) {
       const chunk = expoMessages.slice(i, i + 100);
-      try {
-        const res = await axios.post(EXPO_PUSH_URL, chunk, {
-          headers: {
-            Accept: 'application/json',
-            'Accept-Encoding': 'gzip, deflate',
-            'Content-Type': 'application/json',
-            ...(process.env.EXPO_ACCESS_TOKEN
-              ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` }
-              : {}),
-          },
-          timeout: 10000,
-        });
+      let attempt = 0;
+      let deliveredChunk = false;
 
-        const tickets = Array.isArray(res.data?.data) ? res.data.data : [];
-        for (let j = 0; j < tickets.length; j++) {
-          const ticket = tickets[j];
-          const targetToken = chunk[j]?.to;
-          if (ticket?.status === 'ok') {
-            sentCount++;
-            if (ticket?.id && targetToken) {
-              ticketTokenMap.set(String(ticket.id), targetToken);
-            }
-          } else if (ticket?.status === 'error') {
-            const errCode = ticket?.details?.error;
-            errors.push(String(errCode || ticket?.message || 'expo_push_error'));
-            if (targetToken && (errCode === 'DeviceNotRegistered' || errCode === 'InvalidCredentials')) {
-              await prisma.devicePushToken
-                .updateMany({ where: { token: targetToken }, data: { is_active: false } })
-                .catch(() => {});
-            }
+      while (attempt <= maxRetries && !deliveredChunk) {
+        if (attempt > 0) {
+          retryCount++;
+          await new Promise((r) => setTimeout(r, 300));
+          if (isIncomingCall && ttlSeconds && Date.now() - pushQueuedAt > ttlSeconds * 1000) {
+            errors.push('call_ttl_expired_before_retry');
+            break;
           }
         }
-      } catch (err: any) {
-        errors.push(err?.message || 'expo_push_network_error');
+        attempt++;
+
+        try {
+          const res = await axios.post(EXPO_PUSH_URL, chunk, {
+            headers: {
+              Accept: 'application/json',
+              'Accept-Encoding': 'gzip, deflate',
+              'Content-Type': 'application/json',
+              ...(process.env.EXPO_ACCESS_TOKEN
+                ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` }
+                : {}),
+            },
+            timeout: isIncomingCall ? 5000 : 10000,
+          });
+
+          pushProviderAcceptedAt = Date.now();
+          deliveredChunk = true;
+
+          const tickets = Array.isArray(res.data?.data) ? res.data.data : [];
+          for (let j = 0; j < tickets.length; j++) {
+            const ticket = tickets[j];
+            const targetToken = chunk[j]?.to;
+            if (ticket?.status === 'ok') {
+              sentCount++;
+              if (ticket?.id && targetToken) {
+                ticketTokenMap.set(String(ticket.id), targetToken);
+              }
+            } else if (ticket?.status === 'error') {
+              const errCode = ticket?.details?.error;
+              errors.push(String(errCode || ticket?.message || 'expo_push_error'));
+              if (targetToken && (errCode === 'DeviceNotRegistered' || errCode === 'InvalidCredentials')) {
+                await prisma.devicePushToken
+                  .updateMany({ where: { token: targetToken }, data: { is_active: false } })
+                  .catch(() => {});
+              }
+            }
+          }
+        } catch (err: any) {
+          const status = err?.response?.status;
+          const isRetryable = !status || status >= 500 || status === 429;
+          if (!isRetryable || attempt > maxRetries) {
+            errors.push(err?.message || 'expo_push_network_error');
+          }
+        }
       }
     }
 
     console.info('[Push] Dispatch', {
       notificationId,
+      callId: payload.callId || payload.data?.callId || undefined,
       recipientUserId: payload.recipientUserId,
       eventType,
       targetDeviceCount: expoMessages.length,
+      deviceIds: activeTokens.map((t: { id: string; token: string }) => t.id),
       ticketIds: Array.from(ticketTokenMap.keys()),
       sentCount,
+      retryCount,
+      call_created_at: payload.callCreatedAt ? new Date(payload.callCreatedAt).toISOString() : undefined,
+      push_queued_at: new Date(pushQueuedAt).toISOString(),
+      push_sent_at: new Date(pushSentAt).toISOString(),
+      push_provider_accepted_at: pushProviderAcceptedAt ? new Date(pushProviderAcceptedAt).toISOString() : undefined,
+      queue_to_send_ms: pushSentAt - pushQueuedAt,
+      provider_latency_ms: pushProviderAcceptedAt ? pushProviderAcceptedAt - pushSentAt : undefined,
       errorCodes: errors.length > 0 ? errors : undefined,
     });
 
     if (ticketTokenMap.size > 0) {
+      const receiptDelayMs = isIncomingCall ? 6_000 : 15_000;
       const timer = setTimeout(() => {
-        this.checkExpoReceipts(notificationId, eventType, payload.recipientUserId, ticketTokenMap).catch(() => {});
-      }, 15_000);
+        this.checkExpoReceipts(notificationId, eventType, payload.recipientUserId, ticketTokenMap, {
+          callId: payload.callId || payload.data?.callId,
+          pushSentAt,
+        }).catch(() => {});
+      }, receiptDelayMs);
       if (typeof (timer as any).unref === 'function') {
         (timer as any).unref();
       }
@@ -497,7 +588,8 @@ class PushNotificationService {
     notificationId: string,
     eventType: string,
     recipientUserId: string,
-    ticketTokenMap: Map<string, string>
+    ticketTokenMap: Map<string, string>,
+    meta?: { callId?: string; pushSentAt?: number }
   ): Promise<Record<string, { status: string; errorCode?: string }>> {
     const ids = Array.from(ticketTokenMap.keys());
     if (ids.length === 0) return {};
@@ -537,10 +629,14 @@ class PushNotificationService {
         }
       }
 
+      const pushDeliveryReceiptAt = Date.now();
       console.info('[Push] Receipts', {
         notificationId,
+        callId: meta?.callId,
         recipientUserId,
         eventType,
+        push_delivery_receipt_at: new Date(pushDeliveryReceiptAt).toISOString(),
+        receipt_latency_ms: meta?.pushSentAt ? pushDeliveryReceiptAt - meta.pushSentAt : undefined,
         receipts: summary,
       });
     } catch (err: any) {

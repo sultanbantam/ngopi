@@ -360,6 +360,79 @@ async function runCallLifecycleAndSafetyTests() {
     });
     assert.strictEqual(sentBatches[prevCount].body, 'Alice: Kopi siap!');
 
+    // 15. Verify low-latency incoming call push parameters (TTL, priority, APNs, EN localization)
+    console.log('15. Incoming call TTL, priority, APNs, & EN localization...');
+    const callPayload15 = tracker.startCall({
+      callId: 'call_ttl_check_1',
+      callerId: 'user_alice',
+      callerName: 'Alice',
+      recipientId: 'user_bob',
+      isVideo: true,
+      signal: { type: 'offer', sdp: 'v=0' },
+    });
+    assert.strictEqual(callPayload15.priority, 'high');
+    assert.strictEqual(callPayload15.ttlSeconds, 60);
+    assert.strictEqual(callPayload15.interruptionLevel, 'time-sensitive');
+    assert.strictEqual(callPayload15.contentAvailable, true);
+    assert.strictEqual(callPayload15.titleEn, 'Incoming Video Call');
+    const batchBefore15 = sentBatches.length;
+    await pushNotificationService.sendToUser(callPayload15);
+    assert.strictEqual(sentBatches[batchBefore15].ttl, 60);
+    assert.ok(typeof sentBatches[batchBefore15].expiration === 'number');
+    assert.strictEqual(sentBatches[batchBefore15].priority, 'high');
+
+    // 16. Verify transient 503 retry succeeds on 2nd attempt without duplicate call
+    console.log('16. Transient 503 retry for incoming call...');
+    let transientAttempt = 0;
+    const prevPost = (axios as any).post;
+    (axios as any).post = async (url: string, data: any, cfg: any) => {
+      transientAttempt++;
+      if (transientAttempt === 1) {
+        const err: any = new Error('Expo Push API 503 Temporary');
+        err.response = { status: 503 };
+        throw err;
+      }
+      return prevPost(url, data, cfg);
+    };
+    const retryPayload = tracker.startCall({
+      callId: 'call_retry_1',
+      callerId: 'user_alice',
+      callerName: 'Alice',
+      recipientId: 'user_bob',
+      isVideo: false,
+      signal: { type: 'offer', sdp: 'v=0' },
+    });
+    const retryRes = await pushNotificationService.sendToUser(retryPayload);
+    assert.strictEqual(transientAttempt, 2);
+    assert.strictEqual(retryRes.sent, 2);
+    (axios as any).post = prevPost;
+
+    // 17. Verify back-to-back calls isolation & idempotent acceptCall
+    console.log('17. Back-to-back calls isolation & idempotent acceptCall...');
+    tracker.startCall({
+      callId: 'call_close_1',
+      callerId: 'user_alice',
+      callerName: 'Alice',
+      recipientId: 'user_bob',
+      isVideo: false,
+      signal: { type: 'offer', sdp: 'v=0' },
+    });
+    tracker.startCall({
+      callId: 'call_close_2',
+      callerId: 'user_alice',
+      callerName: 'Alice',
+      recipientId: 'user_bob',
+      isVideo: true,
+      signal: { type: 'offer', sdp: 'v=0' },
+    });
+    const accepted1 = tracker.acceptCall('call_close_1');
+    assert.ok(accepted1 && accepted1.status === 'accepted');
+    const accepted1Again = tracker.acceptCall('call_close_1');
+    assert.strictEqual(accepted1Again, null);
+    const close2State = tracker.getIncomingCallForRecipient('call_close_2', 'user_bob');
+    assert.ok(close2State && close2State.status === 'ringing');
+    tracker.endCall({ callId: 'call_close_2', endedByUserId: 'user_alice' });
+
     console.log('ALL_CALL_LIFECYCLE_AND_PUSH_SAFETY_TESTS_PASS');
   } finally {
     (prisma.devicePushToken as any).findMany = origTokenFindMany;

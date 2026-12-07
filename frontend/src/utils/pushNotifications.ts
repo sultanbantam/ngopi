@@ -51,6 +51,10 @@ export async function ensureNgopiNotificationChannels(): Promise<void> {
     importance: Notifications.AndroidImportance.MAX,
     vibrationPattern: [0, 700, 400, 700],
     lightColor: '#22C55E',
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    bypassDnd: true,
+    enableVibrate: true,
+    enableLights: true,
     showBadge: true,
   });
 

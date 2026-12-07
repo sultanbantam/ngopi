@@ -9,7 +9,8 @@ import * as SecureStore from '../../../src/utils/storage';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useLanguage } from '../../../src/utils/i18n';
 
-const CALL_TIMEOUT_MS = 30_000;
+const CALL_TIMEOUT_MS = 60_000;
+const CALLER_ICE_GATHERING_TIMEOUT_MS = 1_000;
 const ICE_GATHERING_TIMEOUT_MS = 5_000;
 const MEDIA_CONNECT_TIMEOUT_MS = 12_000;
 const ICE_RESTART_DELAY_MS = 2_500;
@@ -36,7 +37,7 @@ const getIceServers = (socket: any) => new Promise<RTCIceServer[]>((resolve) => 
   });
 });
 
-const waitForIceGatheringComplete = (peer: RTCPeerConnection) => new Promise<void>((resolve) => {
+const waitForIceGatheringComplete = (peer: RTCPeerConnection, maxWaitMs = ICE_GATHERING_TIMEOUT_MS) => new Promise<void>((resolve) => {
   if (peer.iceGatheringState === 'complete') {
     resolve();
     return;
@@ -51,7 +52,7 @@ const waitForIceGatheringComplete = (peer: RTCPeerConnection) => new Promise<voi
   const handleStateChange = () => {
     if (peer.iceGatheringState === 'complete') finish();
   };
-  timeout = setTimeout(finish, ICE_GATHERING_TIMEOUT_MS);
+  timeout = setTimeout(finish, maxWaitMs);
   peer.addEventListener('icegatheringstatechange', handleStateChange);
 });
 
@@ -391,7 +392,7 @@ export default function CallScreen() {
           startOutgoingRingback();
           const offer = await peer.createOffer();
           await peer.setLocalDescription(offer);
-          await waitForIceGatheringComplete(peer);
+          await waitForIceGatheringComplete(peer, CALLER_ICE_GATHERING_TIMEOUT_MS);
 
           if (socket) {
             const plainOffer = serializeSessionDescription(peer.localDescription);
@@ -538,6 +539,16 @@ export default function CallScreen() {
 
     const handleCallEnded = (payload: any) => {
       if (payload?.call_id && String(payload.call_id) !== callIdRef.current) return;
+      if (payload?.reason === 'answered_elsewhere') {
+        setCallPhase('ended');
+        endCall(false);
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/(main)/warkop');
+        }
+        return;
+      }
       setCallPhase('ended');
       setStatus(payload?.reason === 'rejected' ? t('Panggilan ditolak', 'Call declined') : t('calls.ended'));
       endCall(false);
@@ -568,7 +579,7 @@ export default function CallScreen() {
         });
         const data = await res.json().catch(() => ({}));
         if (!isCallActive) return;
-        if (!res.ok || data?.status !== 'ringing' || !data?.signal) {
+        if (!res.ok || data?.status !== 'ringing' || !data?.signal || (data?.expiresAt && Date.now() > Number(data.expiresAt))) {
           // Dismiss stale call notification routes immediately instead of leaving "Call already ended" on screen
           setCallPhase('ended');
           if (router.canGoBack()) {

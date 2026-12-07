@@ -21,9 +21,12 @@ export interface ActiveCallSession {
   iceCandidates: any[];
   createdAt: number;
   expiresAt: number;
+  answeredAt?: number;
+  endedAt?: number;
+  timeoutHandle?: ReturnType<typeof setTimeout>;
 }
 
-const CALL_RING_TTL_MS = 45_000;
+export const CALL_RING_TTL_MS = 60_000;
 let activeIoInstance: Server | null = null;
 
 export function getActiveIo(): Server | null {
@@ -49,6 +52,11 @@ export class CallNotificationTracker {
       }
     }
 
+    const existing = this.sessions.get(params.callId);
+    if (existing?.timeoutHandle) {
+      clearTimeout(existing.timeoutHandle);
+    }
+
     const session: ActiveCallSession = {
       callId: params.callId,
       callerId: params.callerId,
@@ -62,7 +70,36 @@ export class CallNotificationTracker {
       createdAt: now,
       expiresAt: now + CALL_RING_TTL_MS,
     };
+
+    const timer = setTimeout(() => {
+      const s = this.sessions.get(params.callId);
+      if (s && s.status === 'ringing') {
+        s.status = 'expired';
+        s.endedAt = Date.now();
+        console.info('[Call] Lifecycle', {
+          event: 'call_expired',
+          callId: s.callId,
+          callType: s.isVideo ? 'video' : 'voice',
+          recipientUserId: s.recipientId,
+          call_created_at: new Date(s.createdAt).toISOString(),
+          call_ended_at: new Date(s.endedAt).toISOString(),
+        });
+      }
+    }, CALL_RING_TTL_MS + 1_000);
+    if (typeof (timer as any).unref === 'function') {
+      (timer as any).unref();
+    }
+    session.timeoutHandle = timer;
+
     this.sessions.set(params.callId, session);
+
+    console.info('[Call] Lifecycle', {
+      event: 'call_created',
+      callId: session.callId,
+      callType: session.isVideo ? 'video' : 'voice',
+      recipientUserId: session.recipientId,
+      call_created_at: new Date(session.createdAt).toISOString(),
+    });
 
     const query = new URLSearchParams({
       isCaller: 'false',
@@ -72,16 +109,33 @@ export class CallNotificationTracker {
       ...(params.roomId ? { roomId: params.roomId } : {}),
     });
 
+    const ttlSeconds = Math.ceil(CALL_RING_TTL_MS / 1000);
+    const expirationEpochSec = Math.floor((now + CALL_RING_TTL_MS) / 1000);
+
     return {
       recipientUserId: params.recipientId,
       actorUserId: params.callerId,
       roomId: params.roomId,
       channelId: 'ngopi_calls',
       priority: 'high',
+      ttlSeconds,
+      expirationEpochSec,
+      collapseKey: `call:${params.callId}`,
+      categoryId: 'ngopi_incoming_call',
+      interruptionLevel: 'time-sensitive',
+      contentAvailable: true,
+      mutableContent: true,
+      callId: params.callId,
+      callCreatedAt: now,
+      maxRetries: 1,
       title: params.isVideo ? 'Panggilan video masuk' : 'Panggilan suara masuk',
       body: params.isVideo
         ? `${params.callerName} mengajak kamu melakukan video call`
         : `${params.callerName} sedang menelepon kamu`,
+      titleEn: params.isVideo ? 'Incoming Video Call' : 'Incoming Voice Call',
+      bodyEn: params.isVideo
+        ? `${params.callerName} is inviting you to a video call`
+        : `${params.callerName} is calling you`,
       data: {
         routePath: `/call/${params.callerId}?${query.toString()}`,
         type: params.isVideo ? 'incoming_video_call' : 'incoming_voice_call',
@@ -91,6 +145,8 @@ export class CallNotificationTracker {
         callerName: params.callerName,
         isVideo: params.isVideo,
         roomId: params.roomId,
+        callCreatedAt: now,
+        expiresAt: session.expiresAt,
       },
       dedupKey: `call:${params.callId}`,
     };
@@ -119,19 +175,39 @@ export class CallNotificationTracker {
       status: session.status,
       signal: session.signal || null,
       iceCandidates: session.iceCandidates,
+      createdAt: session.createdAt,
+      expiresAt: session.expiresAt,
     };
   }
 
-  public acceptCall(callId?: string): void {
-    if (!callId) return;
+  public acceptCall(callId?: string): ActiveCallSession | null {
+    if (!callId) return null;
     const session = this.sessions.get(callId);
-    if (session && session.status === 'ringing') {
-      if (Date.now() > session.expiresAt) {
-        session.status = 'expired';
-        return;
-      }
-      session.status = 'accepted';
+    if (!session || session.status !== 'ringing') return null;
+
+    if (session.timeoutHandle) {
+      clearTimeout(session.timeoutHandle);
+      session.timeoutHandle = undefined;
     }
+
+    if (Date.now() > session.expiresAt) {
+      session.status = 'expired';
+      session.endedAt = Date.now();
+      return null;
+    }
+
+    session.status = 'accepted';
+    session.answeredAt = Date.now();
+    console.info('[Call] Lifecycle', {
+      event: 'call_answered',
+      callId: session.callId,
+      callType: session.isVideo ? 'video' : 'voice',
+      recipientUserId: session.recipientId,
+      call_created_at: new Date(session.createdAt).toISOString(),
+      call_answered_at: new Date(session.answeredAt).toISOString(),
+      ring_to_answer_ms: session.answeredAt - session.createdAt,
+    });
+    return session;
   }
 
   public endCall(params: {
@@ -146,6 +222,14 @@ export class CallNotificationTracker {
       return null;
     }
 
+    if (session.timeoutHandle) {
+      clearTimeout(session.timeoutHandle);
+      session.timeoutHandle = undefined;
+    }
+
+    const now = Date.now();
+    session.endedAt = now;
+
     const isRejected =
       params.rejected === true ||
       params.reason === 'rejected' ||
@@ -153,20 +237,46 @@ export class CallNotificationTracker {
 
     if (isRejected) {
       session.status = 'rejected';
+      console.info('[Call] Lifecycle', {
+        event: 'call_ended',
+        status: 'rejected',
+        reason: params.reason || 'rejected',
+        callId: session.callId,
+        callType: session.isVideo ? 'video' : 'voice',
+        recipientUserId: session.recipientId,
+        call_created_at: new Date(session.createdAt).toISOString(),
+        call_ended_at: new Date(now).toISOString(),
+      });
       return null;
     }
 
     session.status = 'missed';
+    console.info('[Call] Lifecycle', {
+      event: 'call_ended',
+      status: 'missed',
+      reason: params.reason || 'cancelled',
+      callId: session.callId,
+      callType: session.isVideo ? 'video' : 'voice',
+      recipientUserId: session.recipientId,
+      call_created_at: new Date(session.createdAt).toISOString(),
+      call_ended_at: new Date(now).toISOString(),
+    });
     return {
       recipientUserId: session.recipientId,
       actorUserId: session.callerId,
       roomId: session.roomId,
       channelId: 'ngopi_calls',
       priority: 'default',
+      callId: session.callId,
+      callCreatedAt: session.createdAt,
       title: session.isVideo ? 'Video call tak terjawab' : 'Panggilan tak terjawab',
       body: session.isVideo
         ? `${session.callerName} mencoba melakukan video call`
         : `${session.callerName} mencoba menelepon kamu`,
+      titleEn: session.isVideo ? 'Missed Video Call' : 'Missed Voice Call',
+      bodyEn: session.isVideo
+        ? `${session.callerName} tried to video call you`
+        : `${session.callerName} tried to call you`,
       data: {
         routePath: `/chat/${session.callerId}`,
         type: session.isVideo ? 'missed_video_call' : 'missed_voice_call',
@@ -428,8 +538,15 @@ export const setupSocket = (io: Server) => {
         return;
       }
       console.info('[Call] Answer validated', { callId, ...validatedAnswer.diagnostics });
-      callNotificationTracker.acceptCall(callId);
+      const acceptedSession = callNotificationTracker.acceptCall(callId);
       socket.to(data.to).emit('call_accepted', { signal: validatedAnswer.description, call_id: data.call_id, room_id: data.room_id });
+      if (acceptedSession) {
+        // Stop ringing on any other devices logged in as the same recipient
+        socket.to(acceptedSession.recipientId).emit('call_ended', {
+          call_id: acceptedSession.callId,
+          reason: 'answered_elsewhere',
+        });
+      }
     });
 
     socket.on('restart_call', (data) => {
@@ -445,10 +562,16 @@ export const setupSocket = (io: Server) => {
     });
 
     socket.on('end_call', (data) => {
+      const callId = typeof data?.call_id === 'string' ? data.call_id : undefined;
       const reason = typeof data?.reason === 'string' ? data.reason : undefined;
+      const existingSession = callId ? callNotificationTracker.getSession(callId) : undefined;
       socket.to(data.to).emit('call_ended', { call_id: data.call_id, reason });
+      if (existingSession) {
+        socket.to(existingSession.recipientId).emit('call_ended', { call_id: existingSession.callId, reason });
+        socket.to(existingSession.callerId).emit('call_ended', { call_id: existingSession.callId, reason });
+      }
       const missedPayload = callNotificationTracker.endCall({
-        callId: typeof data?.call_id === 'string' ? data.call_id : undefined,
+        callId,
         endedByUserId: user.id,
         reason,
         rejected: Boolean(data?.rejected),

@@ -44,6 +44,7 @@ router.post('/:callId/reject', verifyJWT, requireDbUser, (req: Request, res: Res
   const io = getActiveIo();
   if (io) {
     io.to(session.callerId).emit('call_ended', { call_id: callId, reason: 'rejected' });
+    io.to(session.recipientId).emit('call_ended', { call_id: callId, reason: 'rejected' });
   }
 
   return res.status(200).json({ success: true, status: 'rejected' });
