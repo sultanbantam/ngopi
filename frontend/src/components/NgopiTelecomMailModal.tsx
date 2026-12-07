@@ -207,11 +207,11 @@ export default function NgopiTelecomMailModal({
   } | null>(null);
   const [isClaimingEmail, setIsClaimingEmail] = useState<boolean>(false);
 
-  // Premium Mode state (Managed by Founder #0)
+  // Premium Mode state (Managed by Founder #0 & DOKU Catalog)
   const [requirePaidCustomNumber, setRequirePaidCustomNumber] = useState<boolean>(true);
   const [requirePaidCustomEmail, setRequirePaidCustomEmail] = useState<boolean>(true);
   const [paymentInfo, setPaymentInfo] = useState<string>(
-    '• Bank Tujuan: Bank BRI\n• Nomor Rekening: 141101000456562\n• Atas Nama: Yayasan Sabumi Nusantara Jaya\n• Konfirmasi Pembayaran: Ke Akun Founder (#0 • warung@ngopi.top) atau WhatsApp: 08174139994'
+    'Pembayaran identitas premium Ngopi diproses melalui sistem pembayaran DOKU.'
   );
   const [httpDirectory, setHttpDirectory] = useState<TelecomMemberItem[]>([]);
 
@@ -221,16 +221,25 @@ export default function NgopiTelecomMailModal({
   const [founderEmailInput, setFounderEmailInput] = useState<string>('');
   const [founderEmailTargetUser, setFounderEmailTargetUser] = useState<string>('');
 
-  // Identitas Ngopi Checkout, Orders & VIP Request state
-  const [selectedPackageCode, setSelectedPackageCode] = useState<
-    'number_regular' | 'email_personal' | 'bundle_identity' | 'number_special'
-  >('bundle_identity');
+  // DOKU Verified Identity Catalog & Checkout state
+  const [dokuPackages, setDokuPackages] = useState<Array<{
+    code: string;
+    name: string;
+    description: string;
+    price_idr: number;
+    min_length?: number;
+    max_length?: number;
+    doku_status?: string;
+    active: boolean;
+  }>>([]);
+  const [dokuConfigured, setDokuConfigured] = useState<boolean>(false);
+  const [dokuMerchantId, setDokuMerchantId] = useState<string>('BRN-0204-1796616521170');
+  const [selectedPackageCode, setSelectedPackageCode] = useState<string>('number_choice_7_10');
   const [myOrders, setMyOrders] = useState<any[]>([]);
   const [adminOrders, setAdminOrders] = useState<any[]>([]);
   const [activeOrder, setActiveOrder] = useState<any | null>(null);
-  const [proofRefInput, setProofRefInput] = useState<string>('');
-  const [proofSenderInput, setProofSenderInput] = useState<string>('');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState<boolean>(false);
+  const [isRefreshingOrder, setIsRefreshingOrder] = useState<boolean>(false);
   const [vipReqNotes, setVipReqNotes] = useState<string>('');
   const [isSubmittingVipReq, setIsSubmittingVipReq] = useState<boolean>(false);
 
@@ -501,16 +510,38 @@ export default function NgopiTelecomMailModal({
         setMails(mergedMails);
       }
 
-      // Fetch user's Identity Orders (and Admin Orders if Founder/Admin)
-      const ordersRes = await axios
-        .get(`${API_URL}/telecom/orders/my`, { headers: { Authorization: `Bearer ${token}` } })
-        .catch(() => null);
+      // Fetch verified DOKU Identity packages & user's Identity Orders
+      const [packagesRes, ordersRes] = await Promise.all([
+        axios
+          .get(`${API_URL}/telecom/packages`, { headers: { Authorization: `Bearer ${token}` } })
+          .catch(() => null),
+        axios
+          .get(`${API_URL}/telecom/orders/my`, { headers: { Authorization: `Bearer ${token}` } })
+          .catch(() => null),
+      ]);
+
+      if (Array.isArray(packagesRes?.data?.packages)) {
+        setDokuPackages(packagesRes.data.packages);
+        if (packagesRes.data.packages.length > 0) {
+          const stillExists = packagesRes.data.packages.some((p: any) => p.code === selectedPackageCode);
+          if (!stillExists) {
+            setSelectedPackageCode(packagesRes.data.packages[0].code);
+          }
+        }
+      }
+      if (typeof packagesRes?.data?.doku_configured === 'boolean') {
+        setDokuConfigured(packagesRes.data.doku_configured);
+      }
+      if (typeof packagesRes?.data?.doku_merchant_id === 'string' && packagesRes.data.doku_merchant_id) {
+        setDokuMerchantId(packagesRes.data.doku_merchant_id);
+      }
+
       if (Array.isArray(ordersRes?.data?.orders)) {
         setMyOrders(ordersRes.data.orders);
-        const pendingOrVerifying = ordersRes.data.orders.find(
-          (o: any) => o.status === 'pending_payment' || o.status === 'verifying'
+        const pendingOrRecent = ordersRes.data.orders.find(
+          (o: any) => o.status === 'PENDING' || o.status === 'pending_payment'
         );
-        setActiveOrder(pendingOrVerifying || null);
+        setActiveOrder(pendingOrRecent || ordersRes.data.orders[0] || null);
       }
 
       if (Boolean(meRes?.data?.is_founder || founderFlag)) {
@@ -528,20 +559,34 @@ export default function NgopiTelecomMailModal({
     }
   }, [currentUserId, currentUsername, currentDisplayName]);
 
-  const handleCreateOrderCheckout = async () => {
-    const needsNum =
-      selectedPackageCode === 'number_regular' ||
-      selectedPackageCode === 'number_special' ||
-      selectedPackageCode === 'bundle_identity';
-    const needsEmail =
-      selectedPackageCode === 'email_personal' || selectedPackageCode === 'bundle_identity';
+  const selectedDokuPackage = useMemo(
+    () => dokuPackages.find((p) => p.code === selectedPackageCode) || dokuPackages[0] || null,
+    [dokuPackages, selectedPackageCode]
+  );
 
-    if (needsNum && !desiredNumber.trim()) {
-      showNotice('Nomor Pilihan Diperlukan', 'Masukkan Nomor Pilihan (misal 1945 atau 777) terlebih dahulu.');
+  const handleCreateDokuCheckout = async () => {
+    const pkg = selectedDokuPackage;
+    if (!pkg) {
+      showNotice('Produk Belum Tersedia', 'Katalog produk Identitas Ngopi belum dimuat.');
       return;
     }
-    if (needsEmail && !desiredEmailPrefix.trim()) {
-      showNotice('Email Pilihan Diperlukan', 'Masukkan nama Email Pilihan @ngopi.top terlebih dahulu.');
+    const cleanNum = desiredNumber.trim().replace(/[^0-9]/g, '');
+    if (!cleanNum) {
+      showNotice('Nomor Pilihan Diperlukan', 'Masukkan Nomor Ngopi pilihan terlebih dahulu dan cek ketersediaannya.');
+      return;
+    }
+    if (pkg.min_length && cleanNum.length < pkg.min_length) {
+      showNotice(
+        'Panjang Nomor Tidak Sesuai',
+        `Produk "${pkg.name}" memerlukan nomor ${pkg.min_length}–${pkg.max_length || pkg.min_length} digit.`
+      );
+      return;
+    }
+    if (pkg.max_length && cleanNum.length > pkg.max_length) {
+      showNotice(
+        'Panjang Nomor Tidak Sesuai',
+        `Produk "${pkg.name}" hanya berlaku untuk nomor ${pkg.min_length || 1}–${pkg.max_length} digit.`
+      );
       return;
     }
 
@@ -549,65 +594,88 @@ export default function NgopiTelecomMailModal({
     try {
       const token = await getToken();
       if (!token) {
-        showNotice('Login Diperlukan', 'Silakan login kembali untuk membuat pesanan.');
+        showNotice('Login Diperlukan', 'Silakan login kembali untuk melanjutkan pembayaran.');
         return;
       }
       const res = await axios.post(
-        `${API_URL}/telecom/orders/checkout`,
+        `${API_URL}/telecom/orders/doku/checkout`,
         {
-          package_code: selectedPackageCode,
-          requested_number: needsNum ? desiredNumber.trim() : undefined,
-          requested_email: needsEmail ? desiredEmailPrefix.trim() : undefined,
-          payment_method: 'bank_bri_transfer',
+          package_code: pkg.code,
+          requested_number: cleanNum,
+          callback_url: 'https://ngopi.top/warkop',
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
       if (res.data?.order) {
         setActiveOrder(res.data.order);
-        setMyOrders((prev) => [res.data.order, ...prev]);
+        setMyOrders((prev) => [res.data.order, ...prev.filter((o) => o.id !== res.data.order.id)]);
+      }
+      const checkoutUrl = res.data?.checkout_url || res.data?.order?.checkout_url;
+      if (checkoutUrl) {
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
+        } else {
+          await Linking.openURL(checkoutUrl);
+        }
         showNotice(
-          'Pesanan & Reservasi Berhasil',
-          `Kode Pesanan: ${res.data.order.order_code}\nTotal Transfer: Rp ${Number(res.data.order.total_transfer_idr).toLocaleString('id-ID')}\nIdentitas direservasi selama 30 menit.`
+          'Halaman Pembayaran DOKU Dibuka',
+          `Silakan selesaikan pembayaran sebesar Rp ${Number(res.data.order.amount_idr).toLocaleString('id-ID')} di halaman resmi DOKU. Nomor #${cleanNum} direservasi selama 30 menit.`
         );
       }
     } catch (err: any) {
-      showNotice('Gagal Membuat Pesanan', err?.response?.data?.error || 'Periksa kembali nomor/email pilihan Anda.');
+      if (err?.response?.data?.order) {
+        setActiveOrder(err.response.data.order);
+        setMyOrders((prev) => [err.response.data.order, ...prev.filter((o) => o.id !== err.response.data.order.id)]);
+      }
+      showNotice(
+        'Pembayaran DOKU Belum Dapat Diproses',
+        err?.response?.data?.error || 'Periksa kembali nomor pilihan Anda atau hubungi admin.'
+      );
     } finally {
       setIsSubmittingOrder(false);
     }
   };
 
-  const handleSubmitOrderProof = async () => {
-    if (!activeOrder) return;
-    if (!proofRefInput.trim()) {
-      showNotice('Referensi Transfer Diperlukan', 'Masukkan nomor referensi / catatan transfer Bank BRI.');
-      return;
-    }
-    setIsSubmittingOrder(true);
+  const handleRefreshOrderStatus = async (orderId?: string) => {
+    const targetId = orderId || activeOrder?.id;
+    if (!targetId) return;
+    setIsRefreshingOrder(true);
     try {
       const token = await getToken();
+      if (!token) return;
+      const res = await axios.get(`${API_URL}/telecom/orders/${encodeURIComponent(targetId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.data?.order) {
+        setActiveOrder(res.data.order);
+        setMyOrders((prev) => prev.map((o) => (o.id === res.data.order.id ? res.data.order : o)));
+        if (res.data.order.status === 'PAID' || res.data.order.status === 'activated') {
+          await loadTelecomData();
+          showNotice('Pembayaran Dikonfirmasi!', `Nomor Ngopi #${res.data.order.requested_number} sudah aktif.`);
+        }
+      }
+    } catch {
+      // Keep current state
+    } finally {
+      setIsRefreshingOrder(false);
+    }
+  };
+
+  const handleCancelPendingOrder = async (orderId: string) => {
+    try {
+      const token = await getToken();
+      if (!token) return;
       const res = await axios.post(
-        `${API_URL}/telecom/orders/${activeOrder.id}/submit-proof`,
-        {
-          payment_reference: proofRefInput.trim(),
-          bank_sender_name: proofSenderInput.trim() || undefined,
-        },
+        `${API_URL}/telecom/orders/${encodeURIComponent(orderId)}/cancel`,
+        {},
         { headers: { Authorization: `Bearer ${token}` } }
       );
       if (res.data?.order) {
         setActiveOrder(res.data.order);
         setMyOrders((prev) => prev.map((o) => (o.id === res.data.order.id ? res.data.order : o)));
-        setProofRefInput('');
-        setProofSenderInput('');
-        if (res.data.auto_activated) {
-          await loadTelecomData();
-        }
-        showNotice('Konfirmasi Diterima', res.data.message || 'Bukti transfer berhasil dikirim.');
       }
     } catch (err: any) {
-      showNotice('Gagal Kirim Bukti', err?.response?.data?.error || 'Silakan coba lagi.');
-    } finally {
-      setIsSubmittingOrder(false);
+      showNotice('Gagal Membatalkan', err?.response?.data?.error || 'Tidak dapat membatalkan pesanan.');
     }
   };
 
@@ -937,23 +1005,26 @@ export default function NgopiTelecomMailModal({
       return false;
     }
 
-    const isSpecial3DigitOrTwin = normalized.length <= 3 || /^(\d)\1+$/.test(normalized);
+    const len = normalized.length;
+    const matchedPkg = dokuPackages.find(
+      (p) => (!p.min_length || len >= p.min_length) && (!p.max_length || len <= p.max_length)
+    );
+    if (matchedPkg) {
+      setSelectedPackageCode(matchedPkg.code);
+    }
     setAvailabilityStatus({
       checked: true,
       available: true,
-      message: isSpecial3DigitOrTwin
-        ? `Tersedia — Nomor Pilihan Spesial 3 Angka/Kembar (Rp 250.000 – Rp 1.000.000).`
-        : `Tersedia — Nomor Pilihan Reguler (Rp 35.000 atau Bundling + Email Rp 49.000).`,
+      message: matchedPkg
+        ? `Tersedia — ${matchedPkg.name} (Rp ${Number(matchedPkg.price_idr).toLocaleString('id-ID')}).`
+        : `Tersedia — Nomor #${normalized} belum masuk kategori produk aktif DOKU (2–10 digit).`,
     });
     return true;
   };
 
   const handleClaimNumber = async () => {
     if (requirePaidCustomNumber && !isFounder) {
-      showNotice(
-        'Paket Identitas Ngopi',
-        'Upgrade Nomor Pilihan tersedia melalui:\n• Nomor Pilihan Reguler (4–6 Angka): Rp 35.000\n• Bundling Identitas (Nomor + Email Pilihan): Rp 49.000\n• Nomor Pilihan Spesial (3 Angka / Kembar): Rp 250.000 – Rp 1.000.000\n• Identitas Khusus (1–100): Hubungi Tim Ngopi\n\nSilakan buat pesanan checkout di bawah untuk mengunci nomor selama 30 menit!'
-      );
+      await handleCreateDokuCheckout();
       return;
     }
     const isOk = await validateAndCheckNumber();
@@ -1764,29 +1835,36 @@ export default function NgopiTelecomMailModal({
                 <View style={styles.rulesCard}>
                   <Text style={styles.rulesTitle}>☕ Kenali Identitas Ngopi</Text>
                   <Text style={styles.ruleItem}>
-                    <Text style={{ fontWeight: '700', color: '#38bdf8' }}>Identitas Gratis:</Text> Begitu bergabung, kamu langsung mendapat Nomor Ngopi Otomatis dan Email Ngopi Otomatis. Tidak perlu mengatur apa-apa—langsung bisa dipakai.
+                    Identitas Ngopi adalah identitas digital yang menghubungkan pengguna dengan layanan komunikasi Ngopi.
                   </Text>
                   <Text style={styles.ruleItem}>
-                    <Text style={{ fontWeight: '700', color: '#fbbf24' }}>Identitas Operasional:</Text> Sebagian identitas (0 dan 1–100) digunakan untuk layanan dan operasional resmi Ngopi. Kalau nomor yang kamu cari tidak tersedia, kami akan bantu mencarikan pilihan lain.
+                    <Text style={{ fontWeight: '700', color: '#38bdf8' }}>Identitas Gratis:</Text> Setiap pengguna memperoleh Nomor Ngopi otomatis dan Email Ngopi otomatis setelah bergabung, dan dapat langsung digunakan sesuai fitur yang tersedia. Pengguna tidak wajib membeli identitas premium.
                   </Text>
                   <Text style={styles.ruleItem}>
-                    <Text style={{ fontWeight: '700', color: '#10b981' }}>Mau pakai nomor pilihan sendiri?</Text> Kamu bisa memilih kombinasi nomor atau nama email yang lebih mudah dikenali. Cek dulu ketersediaannya, lalu pilih yang paling cocok.
+                    <Text style={{ fontWeight: '700', color: '#10b981' }}>Identitas Pilihan:</Text> Anda dapat memilih nomor yang lebih mudah diingat. Ketersediaan nomor diperiksa secara real-time, dan identitas pilihan baru menjadi milik Anda setelah pembayaran melalui DOKU berhasil dan sistem mengonfirmasi pemesanannya.
                   </Text>
                 </View>
 
-                {/* DAFTAR HARGA PAKET IDENTITAS NGOPI */}
+                {/* KATALOG IDENTITAS PREMIUM (TERVERIFIKASI DOKU) */}
                 <View style={[styles.rulesCard, { borderColor: 'rgba(245, 158, 11, 0.45)', backgroundColor: 'rgba(245, 158, 11, 0.06)' }]}>
-                  <Text style={[styles.rulesTitle, { color: '#fbbf24' }]}>✨ Pilih Identitas Premium</Text>
-                  <Text style={styles.ruleItem}>• <Text style={{ fontWeight: '700', color: '#fff' }}>Email Pilihan</Text> (<Text style={{ color: '#fbbf24' }}>nama@ngopi.top</Text>): <Text style={{ fontWeight: '700', color: '#10b981' }}>Rp 25.000</Text></Text>
-                  <Text style={styles.ruleItem}>• <Text style={{ fontWeight: '700', color: '#fff' }}>Nomor Pilihan</Text> (4–6 Angka, misal <Text style={{ color: '#fbbf24' }}>1945, 2026</Text>): <Text style={{ fontWeight: '700', color: '#10b981' }}>Rp 35.000</Text></Text>
-                  <Text style={styles.ruleItem}>• <Text style={{ fontWeight: '700', color: '#FFD700' }}>Paket Bundling (Nomor + Email Pilihan)</Text>: <Text style={{ fontWeight: '700', color: '#FFD700' }}>Rp 49.000</Text> <Text style={{ fontSize: 11, color: '#9ca3af' }}>(Hemat Rp 11.000)</Text></Text>
-                  <Text style={styles.ruleItem}>• <Text style={{ fontWeight: '700', color: '#fff' }}>Nomor Khusus (3 Angka / Kembar)</Text> (<Text style={{ color: '#fbbf24' }}>101–999, 777, 888</Text>): <Text style={{ fontWeight: '700', color: '#10b981' }}>Rp 250.000 – Rp 1.000.000</Text></Text>
-                  <Text style={styles.ruleItem}>• <Text style={{ fontWeight: '700', color: '#f97316' }}>Identitas Khusus / Brand</Text>: <Text style={{ fontWeight: '700', color: '#FFD700' }}>Hubungi Tim Ngopi</Text></Text>
+                  <Text style={[styles.rulesTitle, { color: '#fbbf24' }]}>✨ Katalog Identitas Premium (DOKU)</Text>
+                  {dokuPackages.length === 0 ? (
+                    <Text style={styles.ruleItem}>Memuat katalog produk resmi...</Text>
+                  ) : (
+                    dokuPackages.map((pkg) => (
+                      <Text key={pkg.code} style={styles.ruleItem}>
+                        • <Text style={{ fontWeight: '700', color: '#fff' }}>{pkg.name}</Text>: <Text style={{ fontWeight: '700', color: '#10b981' }}>Rp {Number(pkg.price_idr).toLocaleString('id-ID')}</Text> <Text style={{ fontSize: 11, color: '#9ca3af' }}>({pkg.doku_status || 'Terpublikasi'})</Text>
+                      </Text>
+                    ))
+                  )}
                 </View>
 
-                {/* INFO TUJUAN TRANSFER & KONFIRMASI PEMBAYARAN KE FOUNDER (#0) & WA */}
+                {/* PANEL PEMBAYARAN AMAN MELALUI DOKU */}
                 <View style={[styles.rulesCard, { borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.08)' }]}>
-                  <Text style={[styles.rulesTitle, { color: '#10b981' }]}>💳 Informasi Rekening Transfer & Konfirmasi Pembayaran</Text>
+                  <Text style={[styles.rulesTitle, { color: '#10b981' }]}>🛡️ Pembayaran Aman melalui DOKU</Text>
+                  <Text style={styles.ruleItem}>
+                    Pembayaran identitas premium Ngopi diproses melalui sistem pembayaran DOKU. Pilih produk yang diinginkan, lanjutkan pembayaran melalui halaman pembayaran resmi DOKU, dan tunggu konfirmasi otomatis.
+                  </Text>
                   <View
                     style={{
                       backgroundColor: '#120d0a',
@@ -1794,137 +1872,35 @@ export default function NgopiTelecomMailModal({
                       borderWidth: 1,
                       borderColor: coffee.border,
                       padding: 12,
-                      marginBottom: 8,
+                      marginTop: 6,
+                      gap: 4,
                     }}
                   >
-                    <Text style={{ color: coffee.secondary, fontSize: 11, fontWeight: '700' }}>BANK TUJUAN TRANSFER:</Text>
-                    <Text style={{ color: '#38bdf8', fontSize: 15, fontWeight: '900', marginTop: 2 }}>BANK BRI</Text>
-
-                    <Text style={{ color: coffee.secondary, fontSize: 11, fontWeight: '700', marginTop: 8 }}>NOMOR REKENING:</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 }}>
-                      <Text style={{ color: '#FFD700', fontSize: 17, fontWeight: '900', letterSpacing: 1 }}>141101000456562</Text>
-                      <TouchableOpacity
-                        style={{
-                          backgroundColor: 'rgba(255, 215, 0, 0.16)',
-                          borderWidth: 1,
-                          borderColor: '#FFD700',
-                          borderRadius: 8,
-                          paddingHorizontal: 10,
-                          paddingVertical: 5,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 4,
-                        }}
-                        onPress={() => copyText('141101000456562', 'Nomor Rekening BRI Yayasan Sabumi Nusantara Jaya')}
-                      >
-                        <Ionicons name="copy-outline" size={13} color="#FFD700" />
-                        <Text style={{ color: '#FFD700', fontSize: 11, fontWeight: '800' }}>Salin No. Rek</Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    <Text style={{ color: coffee.secondary, fontSize: 11, fontWeight: '700', marginTop: 8 }}>NAMA REKENING:</Text>
-                    <Text style={{ color: '#fff', fontSize: 14, fontWeight: '800', marginTop: 2 }}>
-                      Yayasan Sabumi Nusantara Jaya
+                    <Text style={{ color: coffee.secondary, fontSize: 11, fontWeight: '700' }}>
+                      MERCHANT RESMI: <Text style={{ color: '#fff' }}>Ngopi ({dokuMerchantId})</Text>
                     </Text>
-
-                    <View style={{ height: 1, backgroundColor: coffee.border, marginVertical: 10 }} />
-
-                    <Text style={{ color: coffee.secondary, fontSize: 11, fontWeight: '700' }}>KONFIRMASI PEMBAYARAN:</Text>
-                    <Text style={{ color: coffee.text, fontSize: 12, marginTop: 3, lineHeight: 18 }}>
-                      • Akun Founder Ngopi: <Text style={{ color: '#10b981', fontWeight: '800' }}>#0 • warung@ngopi.top</Text>{'\n'}
-                      • WhatsApp Resmi: <Text style={{ color: '#22c55e', fontWeight: '800' }}>08174139994</Text>
+                    <Text style={{ color: coffee.text, fontSize: 12 }}>
+                      • Produk Dipilih: <Text style={{ color: '#fbbf24', fontWeight: '800' }}>{selectedDokuPackage ? selectedDokuPackage.name : '-'}</Text>
                     </Text>
-                  </View>
-
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-                    <TouchableOpacity
-                      style={{
-                        flex: 1,
-                        minWidth: 160,
-                        backgroundColor: '#10b981',
-                        paddingVertical: 10,
-                        paddingHorizontal: 12,
-                        borderRadius: 10,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                      }}
-                      onPress={handleOrderUpgradeToFounder}
-                    >
-                      <Ionicons name="mail" size={16} color="#171411" />
-                      <Text style={{ color: '#171411', fontSize: 12, fontWeight: '900' }}>
-                        Kirim Bukti ke Email #0
+                    <Text style={{ color: coffee.text, fontSize: 12 }}>
+                      • Nomor Dipesan: <Text style={{ color: '#38bdf8', fontWeight: '800' }}>{desiredNumber.trim() ? `#${desiredNumber.trim()}` : 'Belum dipilih'}</Text>
+                    </Text>
+                    <Text style={{ color: coffee.text, fontSize: 12 }}>
+                      • Harga Produk: <Text style={{ color: '#10b981', fontWeight: '900' }}>{selectedDokuPackage ? `Rp ${Number(selectedDokuPackage.price_idr).toLocaleString('id-ID')}` : '-'}</Text>
+                    </Text>
+                    <Text style={{ color: coffee.text, fontSize: 12 }}>
+                      • Status Gateway DOKU: <Text style={{ color: dokuConfigured ? '#10b981' : '#f59e0b', fontWeight: '800' }}>{dokuConfigured ? 'Aktif & Siap' : 'Menunggu Konfigurasi Kredensial Server'}</Text>
+                    </Text>
+                    {activeOrder && (
+                      <Text style={{ color: coffee.text, fontSize: 12 }}>
+                        • Status Pesanan Terakhir ({activeOrder.order_code}): <Text style={{ color: '#fbbf24', fontWeight: '900' }}>{String(activeOrder.status).toUpperCase()}</Text>
                       </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={{
-                        flex: 1,
-                        minWidth: 160,
-                        backgroundColor: '#25D366',
-                        paddingVertical: 10,
-                        paddingHorizontal: 12,
-                        borderRadius: 10,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                      }}
-                      onPress={() => {
-                        const numPart = desiredNumber.trim() ? `Nomor Pilihan #${desiredNumber.trim()}` : '';
-                        const mailPart = desiredEmailPrefix.trim()
-                          ? `Email ${desiredEmailPrefix.trim().replace(/@ngopi\.top$/i, '')}@ngopi.top`
-                          : '';
-                        const orderText = [numPart, mailPart].filter(Boolean).join(' & ') || 'Paket Nomor/Email Cantik';
-                        const waMsg = encodeURIComponent(
-                          `Halo Admin/Founder Ngopi, saya @${currentUsername} (Nomor bawaan #${myNumber}) ingin konfirmasi transfer ke Bank BRI 141101000456562 (Yayasan Sabumi Nusantara Jaya) untuk pemesanan: ${orderText}.`
-                        );
-                        Linking.openURL(`https://wa.me/628174139994?text=${waMsg}`);
-                      }}
-                    >
-                      <Ionicons name="logo-whatsapp" size={16} color="#171411" />
-                      <Text style={{ color: '#171411', fontSize: 12, fontWeight: '900' }}>
-                        WA: 08174139994
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={{
-                        backgroundColor: coffee.surface,
-                        borderWidth: 1,
-                        borderColor: coffee.accent,
-                        paddingVertical: 10,
-                        paddingHorizontal: 12,
-                        borderRadius: 10,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                      }}
-                      onPress={() => {
-                        const founderEntry = enrichedDirectory.find(
-                          (m) => m.ngopi_number === '0' || m.username?.toLowerCase() === 'warung' || m.username?.toLowerCase() === 'ngopi'
-                        );
-                        if (founderEntry) {
-                          onClose();
-                          router.push({
-                            pathname: '/(main)/chat/[id]',
-                            params: { id: founderEntry.id, name: founderEntry.display_name || founderEntry.username },
-                          });
-                        } else {
-                          handleOrderUpgradeToFounder();
-                        }
-                      }}
-                    >
-                      <Ionicons name="chatbubble-ellipses" size={16} color={coffee.accent} />
-                      <Text style={{ color: coffee.accent, fontSize: 12, fontWeight: '800' }}>Chat Founder (#0)</Text>
-                    </TouchableOpacity>
+                    )}
                   </View>
                 </View>
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <Text style={[styles.sectionLabel, { marginBottom: 0 }]}>1. Pilih / Ganti Nomor Unik (101+)</Text>
+                  <Text style={[styles.sectionLabel, { marginBottom: 0 }]}>1. Pilih / Cek Nomor Ngopi</Text>
                   <View style={{ backgroundColor: requirePaidCustomNumber ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.2)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: requirePaidCustomNumber ? '#f59e0b' : '#10b981' }}>
                     <Text style={{ color: requirePaidCustomNumber ? '#fbbf24' : '#10b981', fontSize: 10, fontWeight: '800' }}>
                       {requirePaidCustomNumber ? '💎 PREMIUM BERBAYAR' : '🎁 PROMO UJI COBA'}
@@ -2057,33 +2033,34 @@ export default function NgopiTelecomMailModal({
                     </View>
                   )}
 
-                  <TouchableOpacity
-                    style={[styles.primaryClaimBtn, (!desiredEmailPrefix.trim() || isClaimingEmail) && { opacity: 0.6 }]}
-                    onPress={handleClaimCustomEmail}
-                    disabled={!desiredEmailPrefix.trim() || isClaimingEmail}
-                  >
-                    <Ionicons name="mail" size={18} color="#171411" />
-                    <Text style={styles.primaryClaimBtnText}>
-                      {isClaimingEmail ? 'Menyimpan Email...' : 'Aktifkan Email @ngopi.top Pilihan Saya'}
+                  {(!requirePaidCustomEmail || isFounder) ? (
+                    <TouchableOpacity
+                      style={[styles.primaryClaimBtn, (!desiredEmailPrefix.trim() || isClaimingEmail) && { opacity: 0.6 }]}
+                      onPress={handleClaimCustomEmail}
+                      disabled={!desiredEmailPrefix.trim() || isClaimingEmail}
+                    >
+                      <Ionicons name="mail" size={18} color="#171411" />
+                      <Text style={styles.primaryClaimBtnText}>
+                        {isClaimingEmail ? 'Menyimpan Email...' : 'Aktifkan Email @ngopi.top Pilihan Saya'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={{ color: coffee.secondary, fontSize: 12, marginTop: 6 }}>
+                      Paket Email Pilihan belum tersedia di katalog DOKU yang terpublikasi. Anda tetap dapat menggunakan Email Ngopi otomatis Anda secara gratis.
                     </Text>
-                  </TouchableOpacity>
+                  )}
                 </View>
 
-                {/* SECTION 3: CHECKOUT & RESERVASI IDENTITAS NGOPI */}
+                {/* SECTION 3: CHECKOUT DOKU & RIWAYAT PEMBELIAN IDENTITAS */}
                 <View style={{ marginTop: 22, paddingTop: 16, borderTopWidth: 1, borderTopColor: coffee.border }}>
-                  <Text style={styles.sectionLabel}>3. Pesan & Reservasi Identitas Ngopi (30 Menit)</Text>
+                  <Text style={styles.sectionLabel}>3. Pilih Produk & Bayar via DOKU</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-                    {[
-                      { code: 'number_regular' as const, label: 'Nomor Reguler (Rp 35rb)' },
-                      { code: 'email_personal' as const, label: 'Email Personal (Rp 25rb)' },
-                      { code: 'bundle_identity' as const, label: 'Bundling Hemat (Rp 49rb)' },
-                      { code: 'number_special' as const, label: 'Nomor Spesial (Rp 250rb+)' },
-                    ].map((pkgOpt) => (
+                    {dokuPackages.map((pkgOpt) => (
                       <TouchableOpacity
                         key={pkgOpt.code}
                         style={{
                           paddingHorizontal: 10,
-                          paddingVertical: 7,
+                          paddingVertical: 8,
                           borderRadius: 8,
                           borderWidth: 1,
                           borderColor: selectedPackageCode === pkgOpt.code ? '#f59e0b' : coffee.border,
@@ -2099,20 +2076,20 @@ export default function NgopiTelecomMailModal({
                             fontWeight: '800',
                           }}
                         >
-                          {pkgOpt.label}
+                          {pkgOpt.name} — Rp {Number(pkgOpt.price_idr).toLocaleString('id-ID')}
                         </Text>
                       </TouchableOpacity>
                     ))}
                   </View>
 
                   <TouchableOpacity
-                    style={[styles.primaryClaimBtn, isSubmittingOrder && { opacity: 0.6 }]}
-                    onPress={handleCreateOrderCheckout}
-                    disabled={isSubmittingOrder}
+                    style={[styles.primaryClaimBtn, (isSubmittingOrder || dokuPackages.length === 0) && { opacity: 0.6 }]}
+                    onPress={handleCreateDokuCheckout}
+                    disabled={isSubmittingOrder || dokuPackages.length === 0}
                   >
-                    <Ionicons name="cart" size={18} color="#171411" />
+                    <Ionicons name="card" size={18} color="#171411" />
                     <Text style={styles.primaryClaimBtnText}>
-                      {isSubmittingOrder ? 'Memproses Reservasi...' : 'Buat Pesanan & Reservasi'}
+                      {isSubmittingOrder ? 'Membuka Pembayaran DOKU...' : 'Bayar Sekarang melalui DOKU'}
                     </Text>
                   </TouchableOpacity>
 
@@ -2123,47 +2100,102 @@ export default function NgopiTelecomMailModal({
                         backgroundColor: '#120d0a',
                         borderRadius: 10,
                         borderWidth: 1,
-                        borderColor: '#f59e0b',
+                        borderColor: activeOrder.status === 'PAID' || activeOrder.status === 'activated' ? '#10b981' : '#f59e0b',
                         padding: 12,
                       }}
                     >
                       <Text style={{ color: '#fbbf24', fontSize: 13, fontWeight: '900' }}>
-                        🧾 Pesanan Aktif: {activeOrder.order_code} ({activeOrder.status.toUpperCase()})
+                        🧾 Transaksi Terakhir: {activeOrder.order_code} ({String(activeOrder.status).toUpperCase()})
                       </Text>
                       <Text style={{ color: coffee.text, fontSize: 12, marginTop: 4 }}>
-                        • Total Transfer BRI: Rp {Number(activeOrder.total_transfer_idr).toLocaleString('id-ID')} (termasuk kode unik {activeOrder.unique_code}){'\n'}
-                        {activeOrder.requested_number ? `• Nomor Pilihan: ${activeOrder.requested_number}\n` : ''}
-                        {activeOrder.requested_email ? `• Email Pilihan: ${activeOrder.requested_email}` : ''}
+                        • Total Pembayaran DOKU: Rp {Number(activeOrder.amount_idr || activeOrder.total_transfer_idr).toLocaleString('id-ID')}{'\n'}
+                        {activeOrder.requested_number ? `• Nomor Pilihan: #${activeOrder.requested_number}\n` : ''}
+                        {activeOrder.failure_reason ? `• Keterangan: ${activeOrder.failure_reason}` : ''}
                       </Text>
 
-                      {activeOrder.status === 'pending_payment' && (
-                        <View style={{ marginTop: 10, gap: 8 }}>
-                          <TextInput
-                            style={styles.claimInput}
-                            value={proofRefInput}
-                            onChangeText={setProofRefInput}
-                            placeholder="Nomor Referensi / Catatan Transfer BRI"
-                            placeholderTextColor={coffee.muted}
-                          />
-                          <TextInput
-                            style={styles.claimInput}
-                            value={proofSenderInput}
-                            onChangeText={setProofSenderInput}
-                            placeholder="Nama Pengirim Rekening (Opsional)"
-                            placeholderTextColor={coffee.muted}
-                          />
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                        {(activeOrder.status === 'PENDING' || activeOrder.status === 'pending_payment') && activeOrder.checkout_url && (
                           <TouchableOpacity
-                            style={[styles.primaryClaimBtn, isSubmittingOrder && { opacity: 0.6 }]}
-                            onPress={handleSubmitOrderProof}
-                            disabled={isSubmittingOrder}
+                            style={[styles.checkBtn, { backgroundColor: '#10b981' }]}
+                            onPress={() => {
+                              if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                                window.open(activeOrder.checkout_url, '_blank', 'noopener,noreferrer');
+                              } else {
+                                Linking.openURL(activeOrder.checkout_url);
+                              }
+                            }}
                           >
-                            <Ionicons name="cloud-upload" size={16} color="#171411" />
-                            <Text style={styles.primaryClaimBtnText}>Kirim Bukti Pembayaran</Text>
+                            <Text style={[styles.checkBtnText, { color: '#171411' }]}>Lanjutkan ke DOKU</Text>
                           </TouchableOpacity>
-                        </View>
-                      )}
+                        )}
+                        <TouchableOpacity
+                          style={styles.checkBtn}
+                          onPress={() => handleRefreshOrderStatus(activeOrder.id)}
+                          disabled={isRefreshingOrder}
+                        >
+                          <Text style={styles.checkBtnText}>
+                            {isRefreshingOrder ? 'Memeriksa...' : 'Cek Status Pembayaran'}
+                          </Text>
+                        </TouchableOpacity>
+                        {(activeOrder.status === 'PENDING' || activeOrder.status === 'pending_payment') && (
+                          <TouchableOpacity
+                            style={[styles.checkBtn, { backgroundColor: '#7f1d1d' }]}
+                            onPress={() => handleCancelPendingOrder(activeOrder.id)}
+                          >
+                            <Text style={[styles.checkBtnText, { color: '#fff' }]}>Batalkan</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
                     </View>
                   )}
+
+                  {/* Riwayat Pembelian Identitas */}
+                  <View style={{ marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: coffee.border }}>
+                    <Text style={styles.sectionLabel}>Riwayat Pembelian Identitas</Text>
+                    {myOrders.length === 0 ? (
+                      <Text style={{ color: coffee.secondary, fontSize: 12 }}>
+                        Belum ada transaksi pembelian identitas.
+                      </Text>
+                    ) : (
+                      myOrders.slice(0, 8).map((ord) => (
+                        <View
+                          key={ord.id}
+                          style={{
+                            paddingVertical: 8,
+                            paddingHorizontal: 10,
+                            marginBottom: 6,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: coffee.border,
+                            backgroundColor: '#120d0a',
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>
+                              {ord.order_code} • #{ord.requested_number || '-'}
+                            </Text>
+                            <Text
+                              style={{
+                                fontSize: 11,
+                                fontWeight: '900',
+                                color:
+                                  ord.status === 'PAID' || ord.status === 'activated'
+                                    ? '#10b981'
+                                    : ord.status === 'PENDING' || ord.status === 'pending_payment'
+                                    ? '#fbbf24'
+                                    : '#fca5a5',
+                              }}
+                            >
+                              {String(ord.status).toUpperCase()}
+                            </Text>
+                          </View>
+                          <Text style={{ color: coffee.secondary, fontSize: 11, marginTop: 2 }}>
+                            Rp {Number(ord.amount_idr || ord.total_transfer_idr).toLocaleString('id-ID')} • {new Date(ord.created_at).toLocaleString('id-ID')}
+                          </Text>
+                        </View>
+                      ))
+                    )}
+                  </View>
 
                   {/* Form Permintaan Identitas Khusus */}
                   <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: coffee.border }}>

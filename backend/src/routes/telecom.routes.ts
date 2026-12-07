@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { verifyJWT } from '../middleware/auth.middleware';
 import { prisma } from '../utils/prisma';
 import { telecomService } from '../services/telecom.service';
+import { dokuService } from '../services/doku.service';
 import { getSocketIO } from '../sockets';
 
 const router = Router();
@@ -566,9 +567,13 @@ router.delete('/mail/:id', verifyJWT, async (req: Request, res: Response): Promi
 // GET /api/telecom/packages
 router.get('/packages', verifyJWT, async (_req: Request, res: Response): Promise<void> => {
   try {
+    const dokuCfg = dokuService.getConfig();
     res.status(200).json({
       packages: telecomService.getPackages(),
       premium_config: telecomService.getPremiumConfig(),
+      doku_configured: dokuCfg.configured,
+      doku_merchant_id: dokuCfg.merchantId,
+      doku_environment: dokuCfg.environment,
     });
   } catch (err) {
     console.error('[TelecomRoutes] /packages error:', err);
@@ -671,6 +676,69 @@ router.post('/orders/webhook', async (req: Request, res: Response): Promise<void
   }
 });
 
+// POST /api/telecom/orders/doku/checkout
+router.post('/orders/doku/checkout', verifyJWT, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = await getAuthenticatedDbUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const { package_code, requested_number, callback_url } = req.body || {};
+    const result = await telecomService.createDokuOrderCheckout(user, {
+      package_code: String(package_code || ''),
+      requested_number: requested_number !== undefined ? String(requested_number) : undefined,
+      callback_url: callback_url !== undefined ? String(callback_url) : undefined,
+    });
+    if (!result.success) {
+      res.status(result.statusCode || 400).json({
+        error: result.error,
+        error_code: result.errorCode,
+        doku_configured: result.dokuConfigured,
+        order: result.order,
+      });
+      return;
+    }
+    res.status(201).json({
+      message: 'Pesanan dibuat dan diarahkan ke halaman pembayaran DOKU.',
+      doku_configured: true,
+      order: result.order,
+      checkout_url: result.checkout_url,
+    });
+  } catch (err) {
+    console.error('[TelecomRoutes] /orders/doku/checkout error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/telecom/orders/doku/webhook (DOKU Payment Notification Webhook)
+router.post('/orders/doku/webhook', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawBody =
+      typeof (req as any).rawBody === 'string'
+        ? (req as any).rawBody
+        : JSON.stringify(req.body || {});
+    const result = await telecomService.processDokuWebhook({
+      payload: req.body || {},
+      rawBody,
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      requestTarget: req.originalUrl ? req.originalUrl.split('?')[0] : '/api/telecom/orders/doku/webhook',
+    });
+    if (!result.success) {
+      res.status(result.statusCode || 400).json({ error: result.error });
+      return;
+    }
+    res.status(200).json({
+      ok: true,
+      already_processed: Boolean(result.alreadyProcessed),
+      order: result.order,
+    });
+  } catch (err) {
+    console.error('[TelecomRoutes] /orders/doku/webhook error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // GET /api/telecom/orders/my
 router.get('/orders/my', verifyJWT, async (req: Request, res: Response): Promise<void> => {
   try {
@@ -682,6 +750,44 @@ router.get('/orders/my', verifyJWT, async (req: Request, res: Response): Promise
     res.status(200).json({ orders: telecomService.getMyOrders(user.id) });
   } catch (err) {
     console.error('[TelecomRoutes] /orders/my error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// GET /api/telecom/orders/:id
+router.get('/orders/:id', verifyJWT, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = await getAuthenticatedDbUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const order = telecomService.getOrderForUser(user.id, String(req.params.id || ''));
+    if (!order) {
+      res.status(404).json({ error: 'Pesanan tidak ditemukan.' });
+      return;
+    }
+    res.status(200).json({ order });
+  } catch (err) {
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/telecom/orders/:id/cancel
+router.post('/orders/:id/cancel', verifyJWT, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = await getAuthenticatedDbUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const result = telecomService.cancelOrderByUser(user, String(req.params.id || ''));
+    if (!result.success) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.status(200).json({ message: 'Pesanan dibatalkan.', order: result.order });
+  } catch (err) {
     res.status(500).json({ error: 'Internal server error' });
   }
 });

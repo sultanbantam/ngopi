@@ -3,6 +3,8 @@ import path from 'path';
 import crypto from 'crypto';
 import axios from 'axios';
 import { prisma } from '../utils/prisma';
+import { dokuService } from './doku.service';
+import { pushNotificationService } from './pushNotification.service';
 
 export interface MailAttachment {
   url: string;
@@ -51,12 +53,29 @@ export interface IdentityPackageDTO {
   description: string;
   price_idr: number;
   max_price_idr?: number;
-  category: 'number_regular' | 'email_personal' | 'bundle' | 'number_special' | 'vip_inquiry';
+  min_length?: number;
+  max_length?: number;
+  doku_status?: 'Terpublikasi' | 'Sedang Ditinjau';
+  category:
+    | 'number_exclusive_2'
+    | 'number_exclusive_3'
+    | 'number_choice_4_6'
+    | 'number_choice_7_10'
+    | 'number_regular'
+    | 'email_personal'
+    | 'bundle'
+    | 'number_special'
+    | 'vip_inquiry';
   badge?: string;
   active: boolean;
 }
 
 export type IdentityOrderStatus =
+  | 'PENDING'
+  | 'PAID'
+  | 'FAILED'
+  | 'EXPIRED'
+  | 'CANCELLED'
   | 'pending_payment'
   | 'verifying'
   | 'paid'
@@ -77,7 +96,12 @@ export interface IdentityOrderDTO {
   unique_code: number;
   total_transfer_idr: number;
   payment_method: string;
+  payment_provider?: string;
   payment_reference?: string | null;
+  checkout_url?: string | null;
+  doku_request_id?: string | null;
+  doku_transaction_id?: string | null;
+  failure_reason?: string | null;
   proof_url?: string | null;
   bank_sender_name?: string | null;
   status: IdentityOrderStatus;
@@ -243,62 +267,64 @@ export class TelecomService {
   private premiumConfig: PremiumTelecomConfig = {
     requirePaymentForCustomNumber: true,
     requirePaymentForCustomEmail: true,
-    customEmailPriceIdr: 25000,
-    customNumberRegularPriceIdr: 35000,
-    customNumberSpecialPriceIdr: 250000,
-    bundleNumberAndEmailPriceIdr: 49000,
-    vipNumberPriceIdr: 1000000,
+    customEmailPriceIdr: 0,
+    customNumberRegularPriceIdr: 500000,
+    customNumberSpecialPriceIdr: 5000000,
+    bundleNumberAndEmailPriceIdr: 0,
+    vipNumberPriceIdr: 10000000,
     customNumberPricePoints: 1000,
     customEmailPricePoints: 1000,
     paymentInfo:
-      '• Bank Tujuan: Bank BRI\n• Nomor Rekening: 141101000456562\n• Atas Nama: Yayasan Sabumi Nusantara Jaya\n• Konfirmasi Pembayaran: Ke Akun Founder (#0 • warung@ngopi.top) atau WhatsApp: 08174139994',
+      'Pembayaran identitas premium Ngopi diproses melalui sistem pembayaran DOKU.',
   };
   private mails: NgopiMailMessage[] = [];
   private packages: IdentityPackageDTO[] = [
     {
-      code: 'number_regular',
-      name: 'Nomor Pilihan Reguler (4–6 Angka)',
-      description: 'Nomor Ngopi pilihan yang mudah diingat (minimal 4–6 angka, mulai dari 101).',
-      price_idr: 35000,
-      category: 'number_regular',
-      badge: 'Populer',
+      code: 'number_choice_7_10',
+      name: 'Nomor Ngopi Pilihan (7–10 Digit)',
+      description: 'Nomor Ngopi pilihan sepanjang 7 sampai 10 digit yang mudah diingat.',
+      price_idr: 500000,
+      min_length: 7,
+      max_length: 10,
+      doku_status: 'Terpublikasi',
+      category: 'number_choice_7_10',
+      badge: 'Terpublikasi',
       active: true,
     },
     {
-      code: 'email_personal',
-      name: 'Email Pilihan Personal (@ngopi.top)',
-      description: 'Alamat email sesuai nama atau brand Anda di @ngopi.top.',
-      price_idr: 25000,
-      category: 'email_personal',
-      badge: 'Hemat',
-      active: true,
-    },
-    {
-      code: 'bundle_identity',
-      name: 'Paket Bundling Identitas (Nomor + Email)',
-      description: 'Dapatkan Nomor Pilihan Reguler + Email Pilihan @ngopi.top dalam satu paket.',
-      price_idr: 49000,
-      category: 'bundle',
-      badge: 'Terlaris',
-      active: true,
-    },
-    {
-      code: 'number_special',
-      name: 'Nomor Pilihan Spesial (3 Angka / Kembar)',
-      description: 'Nomor pilihan 3 digit (101–999) atau pola kembar eksklusif (misal 777, 8888, 9999).',
-      price_idr: 250000,
-      max_price_idr: 1000000,
-      category: 'number_special',
-      badge: 'Eksklusif',
-      active: true,
-    },
-    {
-      code: 'vip_inquiry',
-      name: 'Identitas Khusus / Brand & VIP',
-      description: 'Untuk permintaan identitas khusus atau nomor singkat 1–100, ajukan ke Tim Ngopi.',
+      code: 'number_choice_4_6',
+      name: 'Nomor Ngopi Pilihan (4–6 Digit)',
+      description: 'Nomor Ngopi pilihan sepanjang 4 sampai 6 digit.',
       price_idr: 1000000,
-      category: 'vip_inquiry',
-      badge: 'Tim Ngopi',
+      min_length: 4,
+      max_length: 6,
+      doku_status: 'Terpublikasi',
+      category: 'number_choice_4_6',
+      badge: 'Terpublikasi',
+      active: true,
+    },
+    {
+      code: 'number_exclusive_3',
+      name: 'Nomor Ngopi Eksklusif Tiga Digit',
+      description: 'Nomor Ngopi eksklusif 3 digit (100–999).',
+      price_idr: 5000000,
+      min_length: 3,
+      max_length: 3,
+      doku_status: 'Terpublikasi',
+      category: 'number_exclusive_3',
+      badge: 'Terpublikasi',
+      active: true,
+    },
+    {
+      code: 'number_exclusive_2',
+      name: 'Nomor Ngopi Eksklusif Dua Digit',
+      description: 'Nomor Ngopi eksklusif 2 digit (10–99).',
+      price_idr: 10000000,
+      min_length: 2,
+      max_length: 2,
+      doku_status: 'Terpublikasi',
+      category: 'number_exclusive_2',
+      badge: 'Terpublikasi',
       active: true,
     },
   ];
@@ -355,21 +381,22 @@ export class TelecomService {
           });
         }
         if (parsed.premiumConfig) {
-          this.premiumConfig = { ...this.premiumConfig, ...parsed.premiumConfig };
-          if (
-            !this.premiumConfig.paymentInfo ||
-            this.premiumConfig.paymentInfo.includes('Tujuan Transfer (Bank / QRIS')
-          ) {
-            this.premiumConfig.paymentInfo =
-              '• Bank Tujuan: Bank BRI\n• Nomor Rekening: 141101000456562\n• Atas Nama: Yayasan Sabumi Nusantara Jaya\n• Konfirmasi Pembayaran: Ke Akun Founder (#0 • warung@ngopi.top) atau WhatsApp: 08174139994';
-          }
+          this.premiumConfig = {
+            ...this.premiumConfig,
+            ...parsed.premiumConfig,
+            customNumberRegularPriceIdr: 500000,
+            customNumberSpecialPriceIdr: 5000000,
+            vipNumberPriceIdr: 10000000,
+            customEmailPriceIdr: 0,
+            bundleNumberAndEmailPriceIdr: 0,
+            paymentInfo:
+              'Pembayaran identitas premium Ngopi diproses melalui sistem pembayaran DOKU.',
+          };
         }
         if (Array.isArray(parsed.mails)) {
           this.mails = parsed.mails;
         }
-        if (Array.isArray(parsed.packages) && parsed.packages.length > 0) {
-          this.packages = parsed.packages;
-        }
+        // Keep this.packages synced to verified DOKU catalog (never overwrite with stale disk catalog)
         if (Array.isArray(parsed.orders)) {
           this.orders = parsed.orders;
         }
@@ -600,7 +627,7 @@ export class TelecomService {
       };
     }
 
-    if (numericValue >= 1 && numericValue <= 100 && !isFounder) {
+    if (numericValue >= 1 && numericValue <= 9 && !isFounder) {
       const unlockedForUser = this.vipUnlocked.get(normalized);
       if (unlockedForUser !== requestingUser.id) {
         return {
@@ -608,7 +635,7 @@ export class TelecomService {
           normalized,
           lockedVip: true,
           suggestedPriceIdr: this.premiumConfig.vipNumberPriceIdr,
-          reason: `Nomor ${normalized} dialokasikan untuk kebutuhan resmi Ngopi. Untuk permintaan identitas khusus, hubungi Tim Ngopi.`,
+          reason: `Nomor 1 digit (${normalized}) belum tersedia untuk pembelian publik.`,
         };
       }
     }
@@ -1494,8 +1521,11 @@ export class TelecomService {
     const now = Date.now();
     let expiredCount = 0;
     for (const order of this.orders) {
-      if (order.status === 'pending_payment' && new Date(order.reserved_until).getTime() <= now) {
-        order.status = 'expired';
+      if (
+        (order.status === 'PENDING' || order.status === 'pending_payment') &&
+        new Date(order.reserved_until).getTime() <= now
+      ) {
+        order.status = 'EXPIRED';
         order.updated_at = new Date().toISOString();
         expiredCount += 1;
         this.appendAuditLog('system', 'RESERVATION_EXPIRED', 'IdentityOrder', order.id, order.user_id, {
@@ -1519,7 +1549,15 @@ export class TelecomService {
     this.expireStaleReservations();
     const clean = value.trim().toLowerCase();
     return this.orders.find((o) => {
-      if (o.status !== 'pending_payment' && o.status !== 'verifying' && o.status !== 'paid') return false;
+      if (
+        o.status !== 'PENDING' &&
+        o.status !== 'pending_payment' &&
+        o.status !== 'verifying' &&
+        o.status !== 'PAID' &&
+        o.status !== 'paid'
+      ) {
+        return false;
+      }
       if (excludeUserId && o.user_id === excludeUserId) return false;
       if (kind === 'number') return String(o.requested_number || '').trim() === clean;
       return String(o.requested_email || '').replace(/@ngopi\.top$/i, '').trim().toLowerCase() === clean;
@@ -1527,19 +1565,7 @@ export class TelecomService {
   }
 
   public getPackages(): IdentityPackageDTO[] {
-    return this.packages.map((p) => {
-      if (p.code === 'number_regular') return { ...p, price_idr: this.premiumConfig.customNumberRegularPriceIdr };
-      if (p.code === 'email_personal') return { ...p, price_idr: this.premiumConfig.customEmailPriceIdr };
-      if (p.code === 'bundle_identity') return { ...p, price_idr: this.premiumConfig.bundleNumberAndEmailPriceIdr };
-      if (p.code === 'number_special') {
-        return {
-          ...p,
-          price_idr: this.premiumConfig.customNumberSpecialPriceIdr,
-          max_price_idr: this.premiumConfig.vipNumberPriceIdr,
-        };
-      }
-      return { ...p };
-    });
+    return this.packages.map((p) => ({ ...p }));
   }
 
   public updatePackageByAdmin(
@@ -1659,73 +1685,45 @@ export class TelecomService {
       };
     }
 
-    let normalizedNumber: string | null = null;
-    let normalizedEmail: string | null = null;
-    let serverAmountIdr = pkg.price_idr;
-
-    const needsNumber = pkg.code === 'number_regular' || pkg.code === 'number_special' || pkg.code === 'bundle_identity';
-    const needsEmail = pkg.code === 'email_personal' || pkg.code === 'bundle_identity';
-
-    if (needsNumber) {
-      const rawNum = String(input.requested_number || '').trim();
-      if (!rawNum) {
-        return { success: false, error: 'Nomor Pilihan wajib diisi untuk paket ini.', statusCode: 400 };
-      }
-      const numCheck = await this.checkNumberAvailability(rawNum, user);
-      if (!numCheck.available) {
-        return { success: false, error: numCheck.reason || 'Nomor Pilihan tidak tersedia.', statusCode: 409 };
-      }
-      const nVal = Number(numCheck.normalized);
-      if (nVal >= 0 && nVal <= 100 && !this.isFounderUser(user)) {
-        return {
-          success: false,
-          error: 'Nomor 1–100 dialokasikan untuk kebutuhan resmi Ngopi. Untuk permintaan identitas khusus, hubungi Tim Ngopi.',
-          statusCode: 403,
-        };
-      }
-      if (pkg.code === 'number_regular') {
-        if (numCheck.normalized.length < 4 || numCheck.normalized.length > 6) {
-          return {
-            success: false,
-            error: 'Paket Nomor Pilihan Reguler berlaku untuk nomor 4–6 angka (minimal 1010). Untuk 3 angka/kembar, pilih Paket Spesial.',
-            statusCode: 400,
-          };
-        }
-        serverAmountIdr = this.premiumConfig.customNumberRegularPriceIdr;
-      } else if (pkg.code === 'number_special') {
-        const isTwin = /^(\d)\1+$/.test(numCheck.normalized);
-        if (numCheck.normalized.length !== 3 && !isTwin) {
-          return {
-            success: false,
-            error: 'Paket Nomor Pilihan Spesial khusus untuk 3 angka (101–999) atau angka kembar (misal 777, 8888).',
-            statusCode: 400,
-          };
-        }
-        serverAmountIdr = this.computeSpecialNumberPrice(numCheck.normalized);
-      }
-      normalizedNumber = numCheck.normalized;
+    const rawNum = String(input.requested_number || '').trim();
+    if (!rawNum) {
+      return { success: false, error: 'Nomor Ngopi pilihan wajib diisi untuk produk ini.', statusCode: 400 };
+    }
+    const numCheck = await this.checkNumberAvailability(rawNum, user);
+    if (!numCheck.available) {
+      return { success: false, error: numCheck.reason || 'Nomor Pilihan tidak tersedia.', statusCode: 409 };
     }
 
-    if (needsEmail) {
-      const rawEmail = String(input.requested_email || '').trim();
-      if (!rawEmail) {
-        return { success: false, error: 'Alamat Email Pilihan @ngopi.top wajib diisi untuk paket ini.', statusCode: 400 };
-      }
-      const emailCheck = await this.checkEmailAvailability(rawEmail, user);
-      if (!emailCheck.available) {
-        return { success: false, error: emailCheck.reason || 'Alamat email tidak tersedia.', statusCode: 409 };
-      }
-      normalizedEmail = emailCheck.normalizedEmail;
+    const len = numCheck.normalized.length;
+    if (pkg.min_length && len < pkg.min_length) {
+      return {
+        success: false,
+        error: `Produk "${pkg.name}" memerlukan nomor sepanjang ${pkg.min_length}–${pkg.max_length || pkg.min_length} digit.`,
+        statusCode: 400,
+      };
+    }
+    if (pkg.max_length && len > pkg.max_length) {
+      return {
+        success: false,
+        error: `Produk "${pkg.name}" hanya berlaku untuk nomor sepanjang ${pkg.min_length || 1}–${pkg.max_length} digit.`,
+        statusCode: 400,
+      };
     }
 
-    if (pkg.code === 'bundle_identity') {
-      serverAmountIdr = this.premiumConfig.bundleNumberAndEmailPriceIdr;
+    if (numCheck.normalized === '0' && !this.isFounderUser(user)) {
+      return {
+        success: false,
+        error: 'Nomor 0 tidak tersedia untuk dipesan.',
+        statusCode: 403,
+      };
     }
 
-    // Concurrency guard for requested number/email lock
-    const lockKeys: string[] = [];
-    if (normalizedNumber) lockKeys.push(`num:${normalizedNumber}`);
-    if (normalizedEmail) lockKeys.push(`email:${normalizedEmail.toLowerCase()}`);
+    const normalizedNumber = numCheck.normalized;
+    const normalizedEmail: string | null = null;
+    const serverAmountIdr = pkg.price_idr;
+
+    // Concurrency guard for requested number lock
+    const lockKeys: string[] = [`num:${normalizedNumber}`];
 
     for (const k of lockKeys) {
       if (this.checkoutLocks.has(k)) {
@@ -1743,7 +1741,6 @@ export class TelecomService {
         return { success: false, error: `Alamat ${normalizedEmail} sedang direservasi oleh pengguna lain.`, statusCode: 409 };
       }
 
-      const uniqueCode = 101 + (crypto.randomBytes(2).readUInt16BE(0) % 898); // 101..998
       const now = new Date();
       const reservedUntil = new Date(now.getTime() + 30 * 60 * 1000); // 30 minutes TTL
       const orderCode = `NGOPI-${now.toISOString().slice(2, 10).replace(/-/g, '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -1757,10 +1754,11 @@ export class TelecomService {
         requested_number: normalizedNumber,
         requested_email: normalizedEmail,
         amount_idr: serverAmountIdr,
-        unique_code: uniqueCode,
-        total_transfer_idr: serverAmountIdr + uniqueCode,
-        payment_method: String(input.payment_method || 'bank_bri_transfer'),
-        status: 'pending_payment',
+        unique_code: 0,
+        total_transfer_idr: serverAmountIdr,
+        payment_method: String(input.payment_method || 'doku_checkout'),
+        payment_provider: 'DOKU',
+        status: 'PENDING',
         reserved_until: reservedUntil.toISOString(),
         created_at: now.toISOString(),
         updated_at: now.toISOString(),
@@ -1771,8 +1769,8 @@ export class TelecomService {
         order_code: order.order_code,
         package_code: order.package_code,
         requested_number: normalizedNumber,
-        requested_email: normalizedEmail,
-        total_transfer_idr: order.total_transfer_idr,
+        amount_idr: order.amount_idr,
+        payment_provider: 'DOKU',
       });
       this.saveToDisk();
 
@@ -1780,6 +1778,262 @@ export class TelecomService {
     } finally {
       lockKeys.forEach((k) => this.checkoutLocks.delete(k));
     }
+  }
+
+  public async createDokuOrderCheckout(
+    user: { id: string; username: string; display_name?: string | null; role?: string | null; bmc_id?: number | null },
+    input: {
+      package_code: string;
+      requested_number?: string;
+      callback_url?: string;
+    }
+  ): Promise<{
+    success: boolean;
+    dokuConfigured: boolean;
+    order?: IdentityOrderDTO;
+    checkout_url?: string;
+    errorCode?: string;
+    error?: string;
+    statusCode?: number;
+  }> {
+    const orderRes = await this.createOrderCheckout(user, {
+      package_code: input.package_code,
+      requested_number: input.requested_number,
+      payment_method: 'doku_checkout',
+    });
+
+    if (!orderRes.success || !orderRes.order) {
+      return {
+        success: false,
+        dokuConfigured: dokuService.isConfigured(),
+        error: orderRes.error,
+        statusCode: orderRes.statusCode || 400,
+      };
+    }
+
+    const order = orderRes.order;
+    const pkg = this.getPackages().find((p) => p.code === order.package_code);
+    const defaultCallbackUrl = `https://ngopi.top/warkop?identityOrder=${encodeURIComponent(order.order_code)}`;
+    const callbackUrl =
+      input.callback_url && input.callback_url.startsWith('https://ngopi.top')
+        ? input.callback_url
+        : defaultCallbackUrl;
+
+    const dokuRes = await dokuService.createCheckoutPayment({
+      orderCode: order.order_code,
+      amountIdr: order.amount_idr,
+      itemName: `${pkg?.name || order.package_code} (#${order.requested_number})`,
+      customerId: user.id,
+      customerName: user.display_name || user.username,
+      customerEmail: this.formatEmail(user.username, user.id),
+      callbackUrl,
+      paymentDueMinutes: 30,
+    });
+
+    if (!dokuRes.success || !dokuRes.checkoutUrl) {
+      order.status = 'FAILED';
+      order.failure_reason = dokuRes.error || 'DOKU checkout failed';
+      order.updated_at = new Date().toISOString();
+      this.appendAuditLog(user.id, 'DOKU_CHECKOUT_FAILED', 'IdentityOrder', order.id, user.id, {
+        order_code: order.order_code,
+        errorCode: dokuRes.errorCode,
+        error: dokuRes.error,
+      });
+      this.saveToDisk();
+
+      return {
+        success: false,
+        dokuConfigured: dokuRes.configured,
+        order,
+        errorCode: dokuRes.errorCode,
+        error: dokuRes.error,
+        statusCode: dokuRes.configured ? 502 : 503,
+      };
+    }
+
+    order.checkout_url = dokuRes.checkoutUrl;
+    order.doku_request_id = dokuRes.requestId || null;
+    order.updated_at = new Date().toISOString();
+    this.appendAuditLog(user.id, 'DOKU_CHECKOUT_CREATED', 'IdentityOrder', order.id, user.id, {
+      order_code: order.order_code,
+      doku_request_id: order.doku_request_id,
+    });
+    this.saveToDisk();
+
+    return {
+      success: true,
+      dokuConfigured: true,
+      order,
+      checkout_url: dokuRes.checkoutUrl,
+    };
+  }
+
+  public async processDokuWebhook(params: {
+    payload: any;
+    rawBody: string;
+    headers: Record<string, string | string[] | undefined>;
+    requestTarget?: string;
+  }): Promise<{
+    success: boolean;
+    alreadyProcessed?: boolean;
+    order?: IdentityOrderDTO;
+    error?: string;
+    statusCode?: number;
+  }> {
+    const verify = dokuService.verifyWebhookSignature({
+      headers: params.headers,
+      rawBody: params.rawBody,
+      requestTarget: params.requestTarget,
+    });
+
+    if (!verify.valid) {
+      this.appendAuditLog('doku-webhook', 'DOKU_WEBHOOK_INVALID_SIGNATURE', 'IdentityOrder', undefined, undefined, {
+        reason: verify.reason,
+      });
+      this.saveToDisk();
+      return {
+        success: false,
+        error: verify.reason || 'Invalid DOKU webhook signature',
+        statusCode: verify.reason === 'DOKU_NOT_CONFIGURED' ? 503 : 401,
+      };
+    }
+
+    const invoiceNumber = String(params.payload?.order?.invoice_number || '').trim();
+    if (!invoiceNumber) {
+      return { success: false, error: 'Missing order.invoice_number', statusCode: 400 };
+    }
+
+    const order = this.orders.find((o) => o.order_code === invoiceNumber || o.id === invoiceNumber);
+    if (!order) {
+      return { success: false, error: 'Order not found', statusCode: 404 };
+    }
+
+    // Idempotency: never re-activate or double-process an already PAID/activated order
+    if (order.status === 'PAID' || order.status === 'activated') {
+      return { success: true, alreadyProcessed: true, order };
+    }
+
+    const incomingAmount = Number(params.payload?.order?.amount);
+    if (!Number.isFinite(incomingAmount) || Math.round(incomingAmount) !== order.amount_idr) {
+      order.failure_reason = `Nominal pembayaran tidak sesuai (diterima: ${incomingAmount}, seharusnya: ${order.amount_idr})`;
+      order.updated_at = new Date().toISOString();
+      this.appendAuditLog('doku-webhook', 'DOKU_AMOUNT_MISMATCH', 'IdentityOrder', order.id, order.user_id, {
+        order_code: order.order_code,
+        incomingAmount,
+        expectedAmount: order.amount_idr,
+      });
+      this.saveToDisk();
+      return { success: false, error: 'Payment amount mismatch', statusCode: 400 };
+    }
+
+    const txStatus = String(params.payload?.transaction?.status || '').trim().toUpperCase();
+    const txId = String(
+      params.payload?.transaction?.original_request_id ||
+      params.payload?.transaction?.id ||
+      params.payload?.acquirer?.id ||
+      ''
+    ).trim();
+
+    if (txStatus === 'FAILED' || txStatus === 'EXPIRED' || txStatus === 'CANCELLED') {
+      order.status = txStatus as IdentityOrderStatus;
+      order.doku_transaction_id = txId || order.doku_transaction_id;
+      order.failure_reason = `Transaksi DOKU berstatus ${txStatus}`;
+      order.updated_at = new Date().toISOString();
+      this.appendAuditLog('doku-webhook', `DOKU_PAYMENT_${txStatus}`, 'IdentityOrder', order.id, order.user_id, {
+        order_code: order.order_code,
+        doku_transaction_id: txId,
+      });
+      this.saveToDisk();
+      return { success: true, order };
+    }
+
+    if (txStatus !== 'SUCCESS' && txStatus !== 'PAID' && txStatus !== 'SETTLEMENT') {
+      return { success: false, error: `Unsupported DOKU transaction status: ${txStatus}`, statusCode: 400 };
+    }
+
+    if (order.status === 'EXPIRED' || order.status === 'expired' || order.status === 'CANCELLED' || order.status === 'cancelled') {
+      return { success: false, error: `Pesanan berstatus ${order.status} tidak dapat diaktivasi.`, statusCode: 409 };
+    }
+
+    // Re-verify availability atomically before activating
+    const targetUser = { id: order.user_id, username: order.username || 'user', role: 'user', bmc_id: null };
+    if (order.requested_number) {
+      const numCheck = await this.checkNumberAvailability(order.requested_number, targetUser);
+      if (!numCheck.available) {
+        order.status = 'FAILED';
+        order.failure_reason = numCheck.reason || 'Nomor Pilihan sudah dipakai pengguna lain.';
+        order.updated_at = new Date().toISOString();
+        this.appendAuditLog('doku-webhook', 'DOKU_ACTIVATION_CONFLICT', 'IdentityOrder', order.id, order.user_id, {
+          order_code: order.order_code,
+          requested_number: order.requested_number,
+        });
+        this.saveToDisk();
+        return { success: false, error: order.failure_reason, statusCode: 409 };
+      }
+      this.customNumbers.set(order.user_id, order.requested_number);
+    }
+
+    const nowIso = new Date().toISOString();
+    order.status = 'PAID';
+    order.payment_reference = txId || order.order_code;
+    order.doku_transaction_id = txId || order.doku_transaction_id;
+    order.paid_at = nowIso;
+    order.activated_at = nowIso;
+    order.updated_at = nowIso;
+
+    this.appendAuditLog('doku-webhook', 'DOKU_PAYMENT_PAID_ACTIVATED', 'IdentityOrder', order.id, order.user_id, {
+      order_code: order.order_code,
+      activated_number: order.requested_number,
+      amount_idr: order.amount_idr,
+      doku_transaction_id: txId,
+    });
+    this.saveToDisk();
+
+    // Send inbox + push notification to user asynchronously
+    pushNotificationService
+      .sendToUser({
+        recipientUserId: order.user_id,
+        channelId: 'ngopi_system',
+        title: 'Identitas Ngopi Aktif!',
+        titleEn: 'Ngopi Identity Active!',
+        body: `Pembayaran berhasil. Nomor Ngopi pilihan Anda #${order.requested_number} sekarang aktif.`,
+        bodyEn: `Payment confirmed. Your custom Ngopi Number #${order.requested_number} is now active.`,
+        data: {
+          type: 'identity_activated',
+          routePath: '/warkop',
+          orderCode: order.order_code,
+        },
+        dedupKey: `identity-paid:${order.order_code}`,
+      })
+      .catch(() => {});
+
+    return { success: true, alreadyProcessed: false, order };
+  }
+
+  public cancelOrderByUser(
+    user: { id: string },
+    orderId: string
+  ): { success: boolean; order?: IdentityOrderDTO; error?: string } {
+    this.expireStaleReservations();
+    const order = this.orders.find((o) => (o.id === orderId || o.order_code === orderId) && o.user_id === user.id);
+    if (!order) {
+      return { success: false, error: 'Pesanan tidak ditemukan.' };
+    }
+    if (order.status !== 'PENDING' && order.status !== 'pending_payment') {
+      return { success: false, error: `Pesanan berstatus ${order.status} tidak dapat dibatalkan.` };
+    }
+    order.status = 'CANCELLED';
+    order.updated_at = new Date().toISOString();
+    this.appendAuditLog(user.id, 'ORDER_CANCELLED', 'IdentityOrder', order.id, user.id, {
+      order_code: order.order_code,
+    });
+    this.saveToDisk();
+    return { success: true, order };
+  }
+
+  public getOrderForUser(userId: string, orderId: string): IdentityOrderDTO | undefined {
+    this.expireStaleReservations();
+    return this.orders.find((o) => (o.id === orderId || o.order_code === orderId) && o.user_id === userId);
   }
 
   private async verifyBankMutationAdapter(
