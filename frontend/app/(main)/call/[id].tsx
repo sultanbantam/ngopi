@@ -58,7 +58,17 @@ const waitForIceGatheringComplete = (peer: RTCPeerConnection, maxWaitMs = ICE_GA
 
 export default function CallScreen() {
   const { t } = useLanguage();
-  const { id: partnerId, name, isVideo, isCaller = 'true', incomingSignal, callId, roomId } = useLocalSearchParams();
+  const routeParams = useLocalSearchParams();
+  const urlQuery = Platform.OS === 'web' && typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search)
+    : null;
+  const partnerId = String(routeParams.id || (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.pathname.split('/').pop() || '' : ''));
+  const name = routeParams.name ?? urlQuery?.get('name') ?? undefined;
+  const isVideo = String(routeParams.isVideo ?? urlQuery?.get('isVideo') ?? 'false');
+  const isCaller = String(routeParams.isCaller ?? urlQuery?.get('isCaller') ?? 'true');
+  const incomingSignal = routeParams.incomingSignal;
+  const callId = (typeof routeParams.callId === 'string' && routeParams.callId) ? routeParams.callId : (urlQuery?.get('callId') || undefined);
+  const roomId = (typeof routeParams.roomId === 'string' && routeParams.roomId) ? routeParams.roomId : (urlQuery?.get('roomId') || undefined);
   const router = useRouter();
 
   const isVideoCall = isVideo === 'true';
@@ -108,6 +118,9 @@ export default function CallScreen() {
   const startWebRtcRef = useRef<((overrideSignal?: any) => Promise<void>) | null>(null);
   const hasNavigatedBack = useRef(false);
   const callIdRef = useRef(String(callId || `call-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`));
+  if (callId && callIdRef.current !== String(callId) && !acceptTriggeredRef.current) {
+    callIdRef.current = String(callId);
+  }
   const callTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ringbackStopRef = useRef<() => void>(() => {});
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -426,7 +439,7 @@ export default function CallScreen() {
           await peer.setRemoteDescription(new (window as any).RTCSessionDescription(validatedOffer.description));
           const answer = await peer.createAnswer();
           await peer.setLocalDescription(answer);
-          await waitForIceGatheringComplete(peer);
+          await waitForIceGatheringComplete(peer, CALLER_ICE_GATHERING_TIMEOUT_MS);
 
           // Process pending candidates only after remoteDescription is set
           pendingCandidates.current.forEach(c => {
@@ -537,9 +550,20 @@ export default function CallScreen() {
       }
     };
 
+    const handleCallAnswering = (payload: any) => {
+      if (payload?.call_id && String(payload.call_id) !== callIdRef.current) return;
+      if (!caller) return;
+      stopOutgoingRingback();
+      if (callTimeoutRef.current) clearTimeout(callTimeoutRef.current);
+      callTimeoutRef.current = null;
+      setStatus('Connecting...');
+    };
+
     const handleCallEnded = (payload: any) => {
       if (payload?.call_id && String(payload.call_id) !== callIdRef.current) return;
+      if (!payload?.call_id && (acceptTriggeredRef.current || connectedAtRef.current)) return;
       if (payload?.reason === 'answered_elsewhere') {
+        if (acceptTriggeredRef.current) return;
         setCallPhase('ended');
         endCall(false);
         if (router.canGoBack()) {
@@ -558,6 +582,7 @@ export default function CallScreen() {
       const socket = await socketService.connect();
       activeSocket = socket;
       if (socket) {
+        socket.on('call_answering', handleCallAnswering);
         socket.on('call_accepted', handleCallAccepted);
         socket.on('call_restart_offer', handleRestartOffer);
         socket.on('call_restart_answer', handleRestartAnswer);
@@ -618,6 +643,7 @@ export default function CallScreen() {
       if (callTimeoutRef.current) clearTimeout(callTimeoutRef.current);
       endCall(false, true); // true = isUnmounting
       if (activeSocket) {
+        activeSocket.off('call_answering', handleCallAnswering);
         activeSocket.off('call_accepted', handleCallAccepted);
         activeSocket.off('call_restart_offer', handleRestartOffer);
         activeSocket.off('call_restart_answer', handleRestartAnswer);
@@ -917,14 +943,33 @@ export default function CallScreen() {
                 }
                 setCallPhase('connecting');
                 setStatus('Connecting...');
-                if (!recoveredSignalRef.current) {
-                  try {
-                    const token = (await getStoredToken()) || localStorage.getItem('token') || '';
+                try {
+                  const token = (await getStoredToken()) || localStorage.getItem('token') || '';
+                  if (token && callIdRef.current) {
+                    const acceptRes = await fetch(`${API_URL}/calls/${encodeURIComponent(callIdRef.current)}/accept`, {
+                      method: 'POST',
+                      headers: { Authorization: `Bearer ${token}` },
+                    });
+                    const acceptData = await acceptRes.json().catch(() => ({}));
+                    if (!acceptRes.ok) {
+                      setCallPhase('ended');
+                      setStatus(acceptData?.error || 'Panggilan sudah berakhir');
+                      return;
+                    }
+                    if (!recoveredSignalRef.current && acceptData?.signal) {
+                      recoveredSignalRef.current = acceptData.signal;
+                    }
+                    if (acceptData?.roomId) actualRoomIdRef.current = String(acceptData.roomId);
+                    if (Array.isArray(acceptData?.iceCandidates)) {
+                      acceptData.iceCandidates.forEach((c: any) => pendingCandidates.current.push(c));
+                    }
+                  }
+                  if (!recoveredSignalRef.current) {
                     const res = await fetch(`${API_URL}/calls/${encodeURIComponent(callIdRef.current)}/incoming`, {
                       headers: { Authorization: `Bearer ${token}` },
                     });
                     const data = await res.json().catch(() => ({}));
-                    if (!res.ok || data?.status !== 'ringing' || !data?.signal) {
+                    if (!res.ok || data?.status !== 'ringing' && data?.status !== 'accepted' || !data?.signal) {
                       setCallPhase('ended');
                       setStatus('Panggilan sudah berakhir');
                       return;
@@ -934,11 +979,11 @@ export default function CallScreen() {
                     if (Array.isArray(data.iceCandidates)) {
                       data.iceCandidates.forEach((c: any) => pendingCandidates.current.push(c));
                     }
-                  } catch {
-                    setCallPhase('ended');
-                    setStatus('Gagal menyambungkan panggilan');
-                    return;
                   }
+                } catch {
+                  setCallPhase('ended');
+                  setStatus('Gagal menyambungkan panggilan');
+                  return;
                 }
                 await startWebRtcRef.current?.(recoveredSignalRef.current);
               }}

@@ -426,12 +426,17 @@ async function runCallLifecycleAndSafetyTests() {
       signal: { type: 'offer', sdp: 'v=0' },
     });
     const accepted1 = tracker.acceptCall('call_close_1');
-    assert.ok(accepted1 && accepted1.status === 'accepted');
+    assert.ok(accepted1.session && accepted1.session.status === 'accepted' && accepted1.newlyAccepted === true);
+    // Idempotent 2nd accept (e.g. POST /accept followed by WebSocket answer_call)
     const accepted1Again = tracker.acceptCall('call_close_1');
-    assert.strictEqual(accepted1Again, null);
+    assert.ok(accepted1Again.session && accepted1Again.session.status === 'accepted' && accepted1Again.newlyAccepted === false);
     const close2State = tracker.getIncomingCallForRecipient('call_close_2', 'user_bob');
     assert.ok(close2State && close2State.status === 'ringing');
     tracker.endCall({ callId: 'call_close_2', endedByUserId: 'user_alice' });
+    // Accepting an already missed/rejected/expired call must return null session
+    const acceptAfterEnd = tracker.acceptCall('call_close_2');
+    assert.strictEqual(acceptAfterEnd.session, null);
+    assert.strictEqual(acceptAfterEnd.newlyAccepted, false);
 
     console.log('ALL_CALL_LIFECYCLE_AND_PUSH_SAFETY_TESTS_PASS');
   } finally {

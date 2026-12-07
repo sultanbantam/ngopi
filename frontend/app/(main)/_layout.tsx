@@ -23,7 +23,7 @@ import { useLanguage } from '../../src/utils/i18n';
 const API_URL = 'https://api.ngopi.top/api';
 const NOTIFICATION_STORAGE_KEY = 'bamboochat.notifications.v1';
 const CALL_ALERT_STORAGE_KEY = 'bamboochat.call-alert-mode.v1';
-const CALL_RING_DURATION_MS = 30_000;
+const CALL_RING_DURATION_MS = 60_000;
 const CALL_RING_REPEAT_MS = 2_500;
 
 type CallAlertMode = 'ringtone' | 'vibrate' | 'silent';
@@ -513,6 +513,7 @@ export default function MainLayout() {
           isVideo: data?.isVideo ? 'true' : 'false',
           isCaller: 'false',
           callId,
+          ...(data?.room_id ? { roomId: String(data.room_id) } : {}),
           ...(incomingSignal ? { incomingSignal } : {}),
         },
       };

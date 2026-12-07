@@ -268,7 +268,17 @@ export default function NgopiWebViewContainer() {
         return;
       }
       setCurrentUrl(target);
-      webViewRef.current?.injectJavaScript(`window.location.href = ${JSON.stringify(target)}; true;`);
+      const callIdParam = String(response?.notification?.request?.content?.data?.callId || '');
+      if (safeRoute.startsWith('/call/') && callIdParam) {
+        webViewRef.current?.injectJavaScript(`
+          if (!window.location.pathname.includes('/call/') || !window.location.search.includes(${JSON.stringify(callIdParam)})) {
+            window.location.href = ${JSON.stringify(target)};
+          }
+          true;
+        `);
+      } else {
+        webViewRef.current?.injectJavaScript(`window.location.href = ${JSON.stringify(target)}; true;`);
+      }
     };
 
     Notifications.getLastNotificationResponseAsync()
@@ -294,8 +304,14 @@ export default function NgopiWebViewContainer() {
         const safeRoute = sanitizeNgopiRoutePath(data?.routePath);
         if (safeRoute && safeRoute.startsWith('/call/') && isWebReadyRef.current) {
           const target = `${WEB_APP_URL}${safeRoute}`;
+          const callIdParam = String(data?.callId || '');
           setCurrentUrl(target);
-          webViewRef.current?.injectJavaScript(`window.location.href = ${JSON.stringify(target)}; true;`);
+          webViewRef.current?.injectJavaScript(`
+            if (!window.location.pathname.includes('/call/') || ( ${JSON.stringify(callIdParam)} && !window.location.search.includes(${JSON.stringify(callIdParam)}))) {
+              window.location.href = ${JSON.stringify(target)};
+            }
+            true;
+          `);
         }
       }
     });

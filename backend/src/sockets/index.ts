@@ -180,10 +180,17 @@ export class CallNotificationTracker {
     };
   }
 
-  public acceptCall(callId?: string): ActiveCallSession | null {
-    if (!callId) return null;
+  public acceptCall(callId?: string): { session: ActiveCallSession | null; newlyAccepted: boolean } {
+    if (!callId) return { session: null, newlyAccepted: false };
     const session = this.sessions.get(callId);
-    if (!session || session.status !== 'ringing') return null;
+    if (!session) return { session: null, newlyAccepted: false };
+
+    if (session.status === 'accepted') {
+      // Idempotent: allow answer_call after POST /accept without failing
+      return { session, newlyAccepted: false };
+    }
+
+    if (session.status !== 'ringing') return { session: null, newlyAccepted: false };
 
     if (session.timeoutHandle) {
       clearTimeout(session.timeoutHandle);
@@ -193,7 +200,7 @@ export class CallNotificationTracker {
     if (Date.now() > session.expiresAt) {
       session.status = 'expired';
       session.endedAt = Date.now();
-      return null;
+      return { session: null, newlyAccepted: false };
     }
 
     session.status = 'accepted';
@@ -207,7 +214,7 @@ export class CallNotificationTracker {
       call_answered_at: new Date(session.answeredAt).toISOString(),
       ring_to_answer_ms: session.answeredAt - session.createdAt,
     });
-    return session;
+    return { session, newlyAccepted: true };
   }
 
   public endCall(params: {
@@ -538,9 +545,9 @@ export const setupSocket = (io: Server) => {
         return;
       }
       console.info('[Call] Answer validated', { callId, ...validatedAnswer.diagnostics });
-      const acceptedSession = callNotificationTracker.acceptCall(callId);
+      const { session: acceptedSession, newlyAccepted } = callNotificationTracker.acceptCall(callId);
       socket.to(data.to).emit('call_accepted', { signal: validatedAnswer.description, call_id: data.call_id, room_id: data.room_id });
-      if (acceptedSession) {
+      if (acceptedSession && newlyAccepted) {
         // Stop ringing on any other devices logged in as the same recipient
         socket.to(acceptedSession.recipientId).emit('call_ended', {
           call_id: acceptedSession.callId,
