@@ -31,33 +31,41 @@ interface FirstAidSection {
   }>;
 }
 
-const EMERGENCY_NUMBERS = [
-  { name: 'Panggilan Darurat Terpadu', number: '112', icon: 'call', color: '#ef4444' },
-  { name: 'Ambulans Kemenkes / PSC', number: '119', icon: 'medical', color: '#f87171' },
-  { name: 'Basarnas (Pencarian & SAR)', number: '115', icon: 'boat', color: '#f59e0b' },
-  { name: 'Pemadam Kebakaran', number: '113', icon: 'flame', color: '#f97316' },
-  { name: 'Kepolisian RI', number: '110', icon: 'shield', color: '#3b82f6' },
-  { name: 'BNPB (Bencana Alam)', number: '117', icon: 'warning', color: '#10b981' },
+type TranslateFn = (idText: string, enText: string) => string;
+
+const getEmergencyNumbers = (t: TranslateFn) => [
+  { name: t('Panggilan Darurat Terpadu', 'Unified Emergency Dispatch'), number: '112', icon: 'call', color: '#ef4444' },
+  { name: t('Ambulans Kemenkes / PSC', 'Ambulance / Medical PSC'), number: '119', icon: 'medical', color: '#f87171' },
+  { name: t('Basarnas (Pencarian & SAR)', 'National Search & Rescue (SAR)'), number: '115', icon: 'boat', color: '#f59e0b' },
+  { name: t('Pemadam Kebakaran', 'Fire Department'), number: '113', icon: 'flame', color: '#f97316' },
+  { name: t('Kepolisian RI', 'National Police'), number: '110', icon: 'shield', color: '#3b82f6' },
+  { name: t('BNPB (Bencana Alam)', 'Disaster Mitigation (BNPB)'), number: '117', icon: 'warning', color: '#10b981' },
 ];
 
-const FIRST_AID_DATA: FirstAidSection[] = [
+const getFirstAidData = (t: TranslateFn): FirstAidSection[] => [
   {
     id: 'prinsip-dasar',
     number: 1,
     icon: 'medkit-outline',
-    title: 'Prinsip Dasar P3K (DRSABCD)',
-    badge: 'Prosedur Utama',
-    summary: 'Protokol penyelamatan nyawa internasional untuk menilai kondisi korban sebelum tindakan lanjutan.',
+    title: t('Prinsip Dasar P3K (DRSABCD)', 'Basic First Aid Principles (DRSABCD)'),
+    badge: t('Prosedur Utama', 'Primary Protocol'),
+    summary: t(
+      'Protokol penyelamatan nyawa internasional untuk menilai kondisi korban sebelum tindakan lanjutan.',
+      'International life-saving protocol to assess a casualty before advanced intervention.'
+    ),
     steps: [
       {
-        title: '1.1 Langkah Berurutan DRSABCD',
-        description: '• D - Danger: Pastikan keselamatan diri sendiri, orang sekitar, dan korban dari bahaya (arus listrik, api, lalu lintas).\n• R - Response: Cek respon korban (panggil namanya, tepuk pundak dengan tegas).\n• S - Send for help: Hubungi nomor darurat 112 / 119 atau minta bantuan orang di sekitar.\n• A - Airway: Buka jalan napas dengan mendongakkan kepala dan mengangkat dagu (head-tilt chin-lift).\n• B - Breathing: Lihat, dengar, dan rasakan hembusan napas selama 10 detik.\n• C - CPR: Jika korban tidak bernapas, segera lakukan kompresi dada.\n• D - Defibrillator: Pasang AED (jika tersedia) dan ikuti instruksi suara.',
+        title: t('1.1 Langkah Berurutan DRSABCD', '1.1 Sequential DRSABCD Steps'),
+        description: t(
+          '• D - Danger: Pastikan keselamatan diri sendiri, orang sekitar, dan korban dari bahaya (arus listrik, api, lalu lintas).\n• R - Response: Cek respon korban (panggil namanya, tepuk pundak dengan tegas).\n• S - Send for help: Hubungi nomor darurat 112 / 119 atau minta bantuan orang di sekitar.\n• A - Airway: Buka jalan napas dengan mendongakkan kepala dan mengangkat dagu (head-tilt chin-lift).\n• B - Breathing: Lihat, dengar, dan rasakan hembusan napas selama 10 detik.\n• C - CPR: Jika korban tidak bernapas, segera lakukan kompresi dada.\n• D - Defibrillator: Pasang AED (jika tersedia) dan ikuti instruksi suara.',
+          '• D - Danger: Ensure safety for yourself, bystanders, and the casualty from hazards (electricity, fire, traffic).\n• R - Response: Check responsiveness (call their name, firmly tap their shoulders).\n• S - Send for help: Call emergency services (112 / 119 / 911) or ask bystanders for help.\n• A - Airway: Open the airway using head-tilt chin-lift.\n• B - Breathing: Look, listen, and feel for normal breathing for 10 seconds.\n• C - CPR: If not breathing, start chest compressions immediately.\n• D - Defibrillator: Attach an AED (if available) and follow voice prompts.'
+        ),
         do: [
-          'Selalu utamakan keselamatan penolong sebelum menyentuh korban.',
-          'Gunakan sarung tangan medis atau pelindung jika ada kontak darah.',
+          t('Selalu utamakan keselamatan penolong sebelum menyentuh korban.', 'Always prioritize rescuer safety before touching the casualty.'),
+          t('Gunakan sarung tangan medis atau pelindung jika ada kontak darah.', 'Wear medical gloves or protective barriers if blood contact is possible.'),
         ],
         dont: [
-          'Jangan panik dan jangan bertindak sendirian tanpa meminta bantuan.',
+          t('Jangan panik dan jangan bertindak sendirian tanpa meminta bantuan.', 'Do not panic and do not act alone without calling for help.'),
         ],
       },
     ],
@@ -66,20 +74,26 @@ const FIRST_AID_DATA: FirstAidSection[] = [
     id: 'kecelakaan-lalin',
     number: 2,
     icon: 'car-outline',
-    title: 'Kecelakaan Lalu Lintas',
-    badge: 'Trauma Fisik',
-    summary: 'Mengamankan lokasi kejadian jalan raya dan mencegah cedera permanen pada tulang belakang korban.',
+    title: t('Kecelakaan Lalu Lintas', 'Traffic Accidents'),
+    badge: t('Trauma Fisik', 'Physical Trauma'),
+    summary: t(
+      'Mengamankan lokasi kejadian jalan raya dan mencegah cedera permanen pada tulang belakang korban.',
+      'Securing the road scene and preventing permanent spinal injury to the casualty.'
+    ),
     steps: [
       {
-        title: '2.1 Pengamanan TKP & Penanganan Cedera Tulang Belakang',
-        description: 'Amankan lokasi dengan segitiga pengaman atau tanda bahaya agar tidak terjadi tabrakan beruntun. Matikan kunci kontak kendaraan yang terlibat kecelakaan.',
+        title: t('2.1 Pengamanan TKP & Penanganan Cedera Tulang Belakang', '2.1 Scene Safety & Spinal Injury Care'),
+        description: t(
+          'Amankan lokasi dengan segitiga pengaman atau tanda bahaya agar tidak terjadi tabrakan beruntun. Matikan kunci kontak kendaraan yang terlibat kecelakaan.',
+          'Secure the scene with warning triangles or hazard lights to prevent secondary collisions. Turn off vehicle ignitions.'
+        ),
         do: [
-          'Pertahankan posisi leher dan kepala korban tetap lurus segaris dengan tubuh (fiksasi manual).',
-          'Tenangkan korban dan instruksikan untuk tidak menggerakkan leher.',
+          t('Pertahankan posisi leher dan kepala korban tetap lurus segaris dengan tubuh (fiksasi manual).', 'Keep the casualty head and neck aligned with the spine (manual stabilization).'),
+          t('Tenangkan korban dan instruksikan untuk tidak menggerakkan leher.', 'Reassure the casualty and instruct them not to move their neck.'),
         ],
         dont: [
-          'JANGAN melepas helm korban motor kecuali jalan napasnya tersumbat total.',
-          'JANGAN menarik atau memindahkan tubuh korban kecuali ada bahaya kebakaran atau ledakan mendesak.',
+          t('JANGAN melepas helm korban motor kecuali jalan napasnya tersumbat total.', 'DO NOT remove a motorcyclist helmet unless the airway is completely blocked.'),
+          t('JANGAN menarik atau memindahkan tubuh korban kecuali ada bahaya kebakaran atau ledakan mendesak.', 'DO NOT pull or move the casualty unless there is immediate fire or explosion danger.'),
         ],
       },
     ],
@@ -88,21 +102,27 @@ const FIRST_AID_DATA: FirstAidSection[] = [
     id: 'luka-bakar',
     number: 3,
     icon: 'flame-outline',
-    title: 'Luka Bakar (Derajat 1, 2, dan 3)',
-    badge: 'Termal & Kimia',
-    summary: 'Penanganan pendinginan jaringan kulit secara tepat dan meluruskan mitos pengobatan rumahan berbahaya.',
+    title: t('Luka Bakar (Derajat 1, 2, dan 3)', 'Burns (1st, 2nd, and 3rd Degree)'),
+    badge: t('Termal & Kimia', 'Thermal & Chemical'),
+    summary: t(
+      'Penanganan pendinginan jaringan kulit secara tepat dan meluruskan mitos pengobatan rumahan berbahaya.',
+      'Proper skin cooling treatment and debunking dangerous home-remedy myths.'
+    ),
     steps: [
       {
-        title: '3.1 Penanganan Luka Bakar yang Tepat',
-        description: '• Derajat 1: Kulit kemerahan, nyeri, tidak melepuh (misal: terbakar matahari).\n• Derajat 2: Kulit melepuh, terbentuk gelembung berisi cairan, nyeri hebat.\n• Derajat 3: Kulit hangus kehitaman atau memutih pucat, merusak saraf sehingga kadang tidak terasa sakit.',
+        title: t('3.1 Penanganan Luka Bakar yang Tepat', '3.1 Proper Burn Care'),
+        description: t(
+          '• Derajat 1: Kulit kemerahan, nyeri, tidak melepuh (misal: terbakar matahari).\n• Derajat 2: Kulit melepuh, terbentuk gelembung berisi cairan, nyeri hebat.\n• Derajat 3: Kulit hangus kehitaman atau memutih pucat, merusak saraf sehingga kadang tidak terasa sakit.',
+          '• 1st Degree: Red, painful skin without blisters (e.g., sunburn).\n• 2nd Degree: Blistered skin with fluid-filled bubbles and severe pain.\n• 3rd Degree: Charred black or pale white skin with nerve damage (may feel painless).'
+        ),
         do: [
-          'Siram atau alirkan air bersih bersuhu normal (bukan air es) selama 15 - 20 menit.',
-          'Lepaskan cincin, jam tangan, atau pakaian ketat sebelum area membengkak.',
-          'Tutup luka secara longgar dengan kain kasa steril atau plastik wrap bersih.',
+          t('Siram atau alirkan air bersih bersuhu normal (bukan air es) selama 15 - 20 menit.', 'Run cool, clean water (not ice water) over the burn for 15 - 20 minutes.'),
+          t('Lepaskan cincin, jam tangan, atau pakaian ketat sebelum area membengkak.', 'Remove rings, watches, or tight clothing before swelling starts.'),
+          t('Tutup luka secara longgar dengan kain kasa steril atau plastik wrap bersih.', 'Cover the burn loosely with sterile gauze or clean cling wrap.'),
         ],
         dont: [
-          'JANGAN oleskan pasta gigi, mentega, kecap, minyak goreng, atau tepung!',
-          'JANGAN memecahkan gelembung lepuhan luka karena akan membuka pintu infeksi bakteri.',
+          t('JANGAN oleskan pasta gigi, mentega, kecap, minyak goreng, atau tepung!', 'DO NOT apply toothpaste, butter, soy sauce, cooking oil, or flour!'),
+          t('JANGAN memecahkan gelembung lepuhan luka karena akan membuka pintu infeksi bakteri.', 'DO NOT pop blisters as this opens the wound to bacterial infection.'),
         ],
       },
     ],
@@ -111,20 +131,26 @@ const FIRST_AID_DATA: FirstAidSection[] = [
     id: 'cpr-jantung',
     number: 4,
     icon: 'heart-outline',
-    title: 'Serangan Jantung & CPR (RJP)',
-    badge: 'Kritis Gawat Darurat',
-    summary: 'Teknik Resusitasi Jantung Paru (RJP) untuk memompa sirkulasi oksigen ke otak pada korban henti jantung.',
+    title: t('Serangan Jantung & CPR (RJP)', 'Cardiac Arrest & CPR'),
+    badge: t('Kritis Gawat Darurat', 'Critical Emergency'),
+    summary: t(
+      'Teknik Resusitasi Jantung Paru (RJP) untuk memompa sirkulasi oksigen ke otak pada korban henti jantung.',
+      'Cardiopulmonary Resuscitation (CPR) to circulate oxygenated blood to the brain during cardiac arrest.'
+    ),
     steps: [
       {
-        title: '4.1 Teknik Kompresi Dada (Hands-Only CPR)',
-        description: 'Tempatkan tumit tangan Anda di tengah dada korban (setengah bawah tulang dada). Kunci jari tangan lainnya di atasnya. Posisikan bahu tegak lurus di atas dada korban dengan siku lurus.',
+        title: t('4.1 Teknik Kompresi Dada (Hands-Only CPR)', '4.1 Chest Compression Technique (Hands-Only CPR)'),
+        description: t(
+          'Tempatkan tumit tangan Anda di tengah dada korban (setengah bawah tulang dada). Kunci jari tangan lainnya di atasnya. Posisikan bahu tegak lurus di atas dada korban dengan siku lurus.',
+          'Place the heel of one hand at the center of the chest (lower half of the breastbone). Interlock the other hand on top, keeping shoulders directly over the chest and elbows straight.'
+        ),
         do: [
-          'Tekan dada sedalam 5 - 6 cm dengan kecepatan 100 - 120 kali per menit (ritme lagu "Stayin\' Alive").',
-          'Biarkan dada mengembang sempurna (full recoil) setelah setiap kompresi.',
-          'Lakukan terus tanpa henti sampai tim medis datang atau korban menunjukkan tanda sadar.',
+          t('Tekan dada sedalam 5 - 6 cm dengan kecepatan 100 - 120 kali per menit (ritme lagu "Stayin\' Alive").', 'Push hard and fast: 5 - 6 cm deep at 100 - 120 compressions per minute ("Stayin\' Alive" beat).'),
+          t('Biarkan dada mengembang sempurna (full recoil) setelah setiap kompresi.', 'Allow full chest recoil after each compression.'),
+          t('Lakukan terus tanpa henti sampai tim medis datang atau korban menunjukkan tanda sadar.', 'Continue without interruption until medical help arrives or the person shows signs of life.'),
         ],
         dont: [
-          'Jangan membungkukkan lengan; gunakan berat tubuh bagian atas untuk menekan.',
+          t('Jangan membungkukkan lengan; gunakan berat tubuh bagian atas untuk menekan.', 'Do not bend your elbows; use your upper body weight to compress.'),
         ],
       },
     ],
@@ -133,19 +159,25 @@ const FIRST_AID_DATA: FirstAidSection[] = [
     id: 'tersedak',
     number: 5,
     icon: 'body-outline',
-    title: 'Tersedak (Heimlich Maneuver)',
-    badge: 'Obstruksi Napas',
-    summary: 'Tindakan cepat membebaskan sumbatan benda asing pada saluran pernapasan dewasa, anak, dan bayi.',
+    title: t('Tersedak (Heimlich Maneuver)', 'Choking (Heimlich Maneuver)'),
+    badge: t('Obstruksi Napas', 'Airway Obstruction'),
+    summary: t(
+      'Tindakan cepat membebaskan sumbatan benda asing pada saluran pernapasan dewasa, anak, dan bayi.',
+      'Rapid action to clear foreign-body airway obstructions in adults, children, and infants.'
+    ),
     steps: [
       {
-        title: '5.1 Manuver Heimlich Dewasa & Anak',
-        description: 'Jika korban memegang leher, tidak bisa bersuara, batuk, atau bernapas:\n1. Berdiri di belakang korban, lingkarkan lengan di pinggangnya.\n2. Kepalkan satu tangan, tempatkan di atas pusar dan di bawah tulang rusuk korban.\n3. Genggam kepalan tangan dengan tangan satunya, lalu lakukan hentakan cepat ke dalam dan ke atas.',
+        title: t('5.1 Manuver Heimlich Dewasa & Anak', '5.1 Adult & Child Heimlich Maneuver'),
+        description: t(
+          'Jika korban memegang leher, tidak bisa bersuara, batuk, atau bernapas:\n1. Berdiri di belakang korban, lingkarkan lengan di pinggangnya.\n2. Kepalkan satu tangan, tempatkan di atas pusar dan di bawah tulang rusuk korban.\n3. Genggam kepalan tangan dengan tangan satunya, lalu lakukan hentakan cepat ke dalam dan ke atas.',
+          'If the person clutches their throat and cannot speak, cough, or breathe:\n1. Stand behind them and wrap your arms around their waist.\n2. Make a fist and place it just above the navel, below the ribcage.\n3. Grasp your fist with the other hand and deliver quick inward-and-upward thrusts.'
+        ),
         do: [
-          'Dorong korban untuk terus batuk sekuat tenaga jika ia masih bisa bersuara.',
-          'Untuk wanita hamil atau orang obesitas: lakukan hentakan di bagian tengah tulang dada (chest thrust).',
+          t('Dorong korban untuk terus batuk sekuat tenaga jika ia masih bisa bersuara.', 'Encourage them to keep coughing forcefully if they can still make sounds.'),
+          t('Untuk wanita hamil atau orang obesitas: lakukan hentakan di bagian tengah tulang dada (chest thrust).', 'For pregnant women or obese individuals: perform chest thrusts on the center of the breastbone.'),
         ],
         dont: [
-          'Jangan melakukan hentakan perut pada bayi di bawah 1 tahun (gunakan 5 pukulan punggung & 5 dorongan dada).',
+          t('Jangan melakukan hentakan perut pada bayi di bawah 1 tahun (gunakan 5 pukulan punggung & 5 dorongan dada).', 'Never perform abdominal thrusts on infants under 1 year (use 5 back blows & 5 chest thrusts).'),
         ],
       },
     ],
@@ -154,21 +186,27 @@ const FIRST_AID_DATA: FirstAidSection[] = [
     id: 'pendarahan',
     number: 6,
     icon: 'water-outline',
-    title: 'Pendarahan Berat & Tourniquet',
-    badge: 'Trauma Sirkulasi',
-    summary: 'Menghentikan pendarahan arteri yang berpotensi memicu syok hipovolemik fatal dalam hitungan menit.',
+    title: t('Pendarahan Berat & Tourniquet', 'Severe Bleeding & Tourniquet'),
+    badge: t('Trauma Sirkulasi', 'Circulatory Trauma'),
+    summary: t(
+      'Menghentikan pendarahan arteri yang berpotensi memicu syok hipovolemik fatal dalam hitungan menit.',
+      'Stopping arterial bleeding that can trigger fatal hypovolemic shock within minutes.'
+    ),
     steps: [
       {
-        title: '6.1 Tekan Langsung & Pemasangan Tourniquet',
-        description: 'Pendarahan deras berwarna merah terang yang memancar menandakan luka arteri besar.',
+        title: t('6.1 Tekan Langsung & Pemasangan Tourniquet', '6.1 Direct Pressure & Tourniquet Application'),
+        description: t(
+          'Pendarahan deras berwarna merah terang yang memancar menandakan luka arteri besar.',
+          'Bright red, spurting heavy bleeding indicates major arterial injury.'
+        ),
         do: [
-          'Tekan langsung luka (Direct Pressure) menggunakan kain bersih atau kasa steril dengan kuat tanpa ragu.',
-          'Tinggikan (elevasi) anggota tubuh yang terluka di atas posisi jantung jika tidak ada patah tulang.',
-          'Gunakan Tourniquet pada lengan/tungkai (5 cm di atas luka) jika tekanan langsung gagal menghentikan darah.',
-          'Catat jam pemasangan tourniquet di dahi korban atau kain balut.',
+          t('Tekan langsung luka (Direct Pressure) menggunakan kain bersih atau kasa steril dengan kuat tanpa ragu.', 'Apply firm Direct Pressure onto the wound using clean cloth or sterile gauze.'),
+          t('Tinggikan (elevasi) anggota tubuh yang terluka di atas posisi jantung jika tidak ada patah tulang.', 'Elevate the injured limb above heart level if no fracture is suspected.'),
+          t('Gunakan Tourniquet pada lengan/tungkai (5 cm di atas luka) jika tekanan langsung gagal menghentikan darah.', 'Apply a tourniquet on the limb (5 cm above the wound) if direct pressure fails.'),
+          t('Catat jam pemasangan tourniquet di dahi korban atau kain balut.', 'Record the exact time of tourniquet application on the casualty or bandage.'),
         ],
         dont: [
-          'Jangan melepas kain kasa pertama yang basah oleh darah; tumpuk kain baru di atasnya.',
+          t('Jangan melepas kain kasa pertama yang basah oleh darah; tumpuk kain baru di atasnya.', 'Do not remove blood-soaked gauze; stack fresh gauze on top of it.'),
         ],
       },
     ],
@@ -177,19 +215,25 @@ const FIRST_AID_DATA: FirstAidSection[] = [
     id: 'tenggelam',
     number: 7,
     icon: 'boat-outline',
-    title: 'Tenggelam & Asfiksia Air',
-    badge: 'Bahaya Air',
-    summary: 'Prinsip penyelamatan di air tanpa membahayakan penolong dan pemulihan oksigen paru-paru.',
+    title: t('Tenggelam & Asfiksia Air', 'Drowning & Water Asphyxia'),
+    badge: t('Bahaya Air', 'Water Hazard'),
+    summary: t(
+      'Prinsip penyelamatan di air tanpa membahayakan penolong dan pemulihan oksigen paru-paru.',
+      'Water rescue principles without endangering the rescuer, plus restoring lung oxygenation.'
+    ),
     steps: [
       {
-        title: '7.1 Prinsip Reach, Throw, Row, Go',
-        description: 'Utamakan menyelamatkan korban dari darat:\n1. Reach: Ulurkan galah, cabang kayu, atau tali.\n2. Throw: Lempar pelampung atau jeriken kosong bertali.\n3. Row: Gunakan perahu mendekati korban.\n4. Go: Berenang HANYA jika Anda perenang terlatih berpelampung.',
+        title: t('7.1 Prinsip Reach, Throw, Row, Go', '7.1 Reach, Throw, Row, Go Principle'),
+        description: t(
+          'Utamakan menyelamatkan korban dari darat:\n1. Reach: Ulurkan galah, cabang kayu, atau tali.\n2. Throw: Lempar pelampung atau jeriken kosong bertali.\n3. Row: Gunakan perahu mendekati korban.\n4. Go: Berenang HANYA jika Anda perenang terlatih berpelampung.',
+          'Prioritize rescuing from shore:\n1. Reach: Extend a pole, branch, or rope.\n2. Throw: Toss a lifebuoy or tied empty container.\n3. Row: Approach using a boat.\n4. Go: Swim ONLY if you are a trained swimmer with flotation gear.'
+        ),
         do: [
-          'Segera lakukan 5 kali bantuan napas buatan penyelamat begitu korban diangkat ke darat, diikuti CPR jika tidak ada napas.',
-          'Ganti pakaian basah dengan selimut kering untuk mencegah hipotermia.',
+          t('Segera lakukan 5 kali bantuan napas buatan penyelamat begitu korban diangkat ke darat, diikuti CPR jika tidak ada napas.', 'Deliver 5 initial rescue breaths once ashore, followed by CPR if breathing is absent.'),
+          t('Ganti pakaian basah dengan selimut kering untuk mencegah hipotermia.', 'Replace wet clothes with dry blankets to prevent hypothermia.'),
         ],
         dont: [
-          'Jangan mencoba membuang air dari perut korban dengan membalik badannya karena bisa memicu muntah masuk paru-paru.',
+          t('Jangan mencoba membuang air dari perut korban dengan membalik badannya karena bisa memicu muntah masuk paru-paru.', 'Do not try to drain stomach water by turning the casualty upside down; it risks aspiration.'),
         ],
       },
     ],
@@ -198,19 +242,25 @@ const FIRST_AID_DATA: FirstAidSection[] = [
     id: 'bencana-alam',
     number: 8,
     icon: 'earth-outline',
-    title: 'Bencana Alam (Gempa, Banjir, Tsunami)',
-    badge: 'Mitigasi Bencana',
-    summary: 'Tindakan penyelamatan diri mandiri saat terjadi goncangan gempa bumi, banjir bandang, dan ancaman tsunami.',
+    title: t('Bencana Alam (Gempa, Banjir, Tsunami)', 'Natural Disasters (Earthquake, Flood, Tsunami)'),
+    badge: t('Mitigasi Bencana', 'Disaster Mitigation'),
+    summary: t(
+      'Tindakan penyelamatan diri mandiri saat terjadi goncangan gempa bumi, banjir bandang, dan ancaman tsunami.',
+      'Self-rescue actions during earthquakes, flash floods, and tsunami threats.'
+    ),
     steps: [
       {
-        title: '8.1 Protokol Keselamatan Gempa & Tsunami',
-        description: '• Gempa Bumi: DROP, COVER, HOLD ON! (Merunduk, Berlindung di bawah meja kokoh, dan Berpegangan). Jauhi kaca jendela dan lemari tinggi.\n• Tsunami (Hukum 20-20-20): Jika gempa berlangsung selama 20 detik atau lebih, Anda memiliki waktu 20 menit untuk segera lari ke tempat dengan ketinggian minimal 20 meter.',
+        title: t('8.1 Protokol Keselamatan Gempa & Tsunami', '8.1 Earthquake & Tsunami Safety Protocol'),
+        description: t(
+          '• Gempa Bumi: DROP, COVER, HOLD ON! (Merunduk, Berlindung di bawah meja kokoh, dan Berpegangan). Jauhi kaca jendela dan lemari tinggi.\n• Tsunami (Hukum 20-20-20): Jika gempa berlangsung selama 20 detik atau lebih, Anda memiliki waktu 20 menit untuk segera lari ke tempat dengan ketinggian minimal 20 meter.',
+          '• Earthquake: DROP, COVER, HOLD ON! Stay away from glass windows and tall cabinets.\n• Tsunami (20-20-20 Rule): If shaking lasts 20+ seconds, you have ~20 minutes to evacuate to at least 20 meters elevation.'
+        ),
         do: [
-          'Matikan saklar listrik utama dan kompor gas sebelum keluar ruangan.',
-          'Gunakan tangga darurat, jangan pernah menggunakan lift saat bencana gempa/kebakaran.',
+          t('Matikan saklar listrik utama dan kompor gas sebelum keluar ruangan.', 'Turn off main electricity breakers and gas stoves before evacuating.'),
+          t('Gunakan tangga darurat, jangan pernah menggunakan lift saat bencana gempa/kebakaran.', 'Use emergency stairs; never use elevators during earthquakes or fires.'),
         ],
         dont: [
-          'Jangan menunggu sirine resmi jika merasakan gempa kuat di tepi pantai.',
+          t('Jangan menunggu sirine resmi jika merasakan gempa kuat di tepi pantai.', 'Do not wait for official sirens if you feel strong coastal shaking.'),
         ],
       },
     ],
@@ -219,16 +269,22 @@ const FIRST_AID_DATA: FirstAidSection[] = [
     id: 'evakuasi-shelter',
     number: 9,
     icon: 'home-outline',
-    title: 'Evakuasi & Tempat Pengungsian',
-    badge: 'Logistik Posko',
-    summary: 'Teknik mobilisasi korban selamat, pemilahan darurat (triage), dan higienitas sanitasi posko bencana.',
+    title: t('Evakuasi & Tempat Pengungsian', 'Evacuation & Emergency Shelters'),
+    badge: t('Logistik Posko', 'Post Logistics'),
+    summary: t(
+      'Teknik mobilisasi korban selamat, pemilahan darurat (triage), dan higienitas sanitasi posko bencana.',
+      'Survivor transport techniques, emergency triage, and shelter hygiene.'
+    ),
     steps: [
       {
-        title: '9.1 Teknik Membopong Korban & Tandu Darurat',
-        description: 'Tandu darurat dapat dibuat menggunakan dua bilah bambu kokoh dan selimut tebal atau dua buah kemeja lengan panjang yang dibalik.',
+        title: t('9.1 Teknik Membopong Korban & Tandu Darurat', '9.1 Casualty Carry & Improvised Stretcher'),
+        description: t(
+          'Tandu darurat dapat dibuat menggunakan dua bilah bambu kokoh dan selimut tebal atau dua buah kemeja lengan panjang yang dibalik.',
+          'An improvised stretcher can be made using two sturdy bamboo poles and a thick blanket or two inverted long-sleeve shirts.'
+        ),
         do: [
-          'Gunakan metode tarikan selimut (blanket drag) jika harus memindahkan korban sendirian di lorong sempit.',
-          'Pastikan air minum di shelter dimasak mendidih untuk mencegah wabah kolera dan diare.',
+          t('Gunakan metode tarikan selimut (blanket drag) jika harus memindahkan korban sendirian di lorong sempit.', 'Use a blanket drag if moving a casualty alone through narrow corridors.'),
+          t('Pastikan air minum di shelter dimasak mendidih untuk mencegah wabah kolera dan diare.', 'Ensure drinking water in shelters is boiled to prevent cholera and diarrhea outbreaks.'),
         ],
       },
     ],
@@ -237,16 +293,22 @@ const FIRST_AID_DATA: FirstAidSection[] = [
     id: 'kontak-darurat',
     number: 10,
     icon: 'call-outline',
-    title: 'Kontak Darurat Resmi Indonesia',
-    badge: 'Hotline Nasional',
-    summary: 'Daftar nomor kontak instansi resmi pemerintah untuk koordinasi penyelamatan cepat bebas pulsa.',
+    title: t('Kontak Darurat Resmi Indonesia', 'Official Indonesian Emergency Contacts'),
+    badge: t('Hotline Nasional', 'National Hotline'),
+    summary: t(
+      'Daftar nomor kontak instansi resmi pemerintah untuk koordinasi penyelamatan cepat bebas pulsa.',
+      'Toll-free official government emergency hotlines for rapid rescue coordination.'
+    ),
     steps: [
       {
-        title: '10.1 Nomor Penting Bebas Pulsa',
-        description: 'Semua nomor darurat di bawah ini dapat dihubungi melalui ponsel meskipun tanpa pulsa seluler.',
+        title: t('10.1 Nomor Penting Bebas Pulsa', '10.1 Toll-Free Priority Numbers'),
+        description: t(
+          'Semua nomor darurat di bawah ini dapat dihubungi melalui ponsel meskipun tanpa pulsa seluler.',
+          'All emergency numbers below can be dialed from mobile phones even with zero airtime credit.'
+        ),
         do: [
-          'Sampaikan lokasi patokan dengan jelas saat menghubungi operator.',
-          'Tetap di sambungan telepon sampai operator mengizinkan Anda menutup panggilan.',
+          t('Sampaikan lokasi patokan dengan jelas saat menghubungi operator.', 'State clear location landmarks when speaking to the operator.'),
+          t('Tetap di sambungan telepon sampai operator mengizinkan Anda menutup panggilan.', 'Stay on the line until the operator tells you it is safe to hang up.'),
         ],
       },
     ],
@@ -260,7 +322,9 @@ export default function FirstAidGuideScreen() {
   const [isHtModalOpen, setHtModalOpen] = useState(false);
   const [isSosModalOpen, setSosModalOpen] = useState(false);
 
-  const filteredSections = FIRST_AID_DATA.filter((sec) => {
+  const emergencyNumbers = getEmergencyNumbers(t);
+  const firstAidData = getFirstAidData(t);
+  const filteredSections = firstAidData.filter((sec) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -293,18 +357,20 @@ export default function FirstAidGuideScreen() {
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
-          accessibilityLabel="Kembali"
+          accessibilityLabel={t('common.back')}
         >
           <Ionicons name="arrow-back" size={22} color={coffee.text} />
         </TouchableOpacity>
         <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>🚨 Panduan P3K & Darurat</Text>
-          <Text style={styles.headerSubtitle}>Prosedur Medis Pertama & Penyelamatan Nyawa</Text>
+          <Text style={styles.headerTitle}>🚨 {t('guides.firstAidTitle')}</Text>
+          <Text style={styles.headerSubtitle}>
+            {t('Prosedur Medis Pertama & Penyelamatan Nyawa', 'Primary Medical & Life-Saving Procedures')}
+          </Text>
         </View>
         <TouchableOpacity
           style={styles.sosButton}
           onPress={() => setSosModalOpen(true)}
-          accessibilityLabel="Mode Darurat & SOS HT"
+          accessibilityLabel={t('Mode Darurat & SOS HT', 'Emergency Mode & HT SOS')}
         >
           <Ionicons name="warning" size={16} color="#FFF" />
           <Text style={styles.sosButtonText}>🚨 SOS</Text>
@@ -313,9 +379,11 @@ export default function FirstAidGuideScreen() {
 
       {/* Emergency Hotlines Horizontal Bar */}
       <View style={styles.hotlinesContainer}>
-        <Text style={styles.hotlinesLabel}>PANGGILAN CEPAT DARURAT (BEBAS PULSA):</Text>
+        <Text style={styles.hotlinesLabel}>
+          {t('PANGGILAN CEPAT DARURAT (BEBAS PULSA):', 'EMERGENCY SPEED DIAL (TOLL-FREE):')}
+        </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hotlinesScroll}>
-          {EMERGENCY_NUMBERS.map((item) => (
+          {emergencyNumbers.map((item) => (
             <TouchableOpacity
               key={item.number}
               style={[styles.hotlinePill, { borderColor: item.color }]}
@@ -335,7 +403,10 @@ export default function FirstAidGuideScreen() {
         <Ionicons name="search" size={18} color={coffee.muted} style={{ marginLeft: 12 }} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Cari cedera atau panduan (misal: CPR, luka bakar, pendarahan, gempa)..."
+          placeholder={t(
+            'Cari cedera atau panduan (misal: CPR, luka bakar, pendarahan, gempa)...',
+            'Search injury or guide (e.g. CPR, burns, bleeding, earthquake)...'
+          )}
           placeholderTextColor={coffee.muted}
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -355,7 +426,9 @@ export default function FirstAidGuideScreen() {
               <FontAwesome5 name="plus" size={18} color="#FFF" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.drsabcdTitle}>Ingat Rumus Utama: DRSABCD</Text>
+              <Text style={styles.drsabcdTitle}>
+                {t('Ingat Rumus Utama: DRSABCD', 'Remember the Core Protocol: DRSABCD')}
+              </Text>
               <Text style={styles.drsabcdDesc}>
                 Danger → Response → Send Help → Airway → Breathing → CPR → Defibrillation
               </Text>
@@ -407,7 +480,7 @@ export default function FirstAidGuideScreen() {
 
                       {step.do && step.do.length > 0 && (
                         <View style={styles.doBox}>
-                          <Text style={styles.boxHeaderDo}>✅ YANG HARUS DILAKUKAN:</Text>
+                          <Text style={styles.boxHeaderDo}>{t('✅ YANG HARUS DILAKUKAN:', '✅ DO:')}</Text>
                           {step.do.map((item, dIdx) => (
                             <View key={dIdx} style={{ flexDirection: 'row', gap: 6, marginBottom: 3 }}>
                               <Text style={{ color: '#4ade80', fontSize: 11 }}>•</Text>
@@ -419,7 +492,7 @@ export default function FirstAidGuideScreen() {
 
                       {step.dont && step.dont.length > 0 && (
                         <View style={styles.dontBox}>
-                          <Text style={styles.boxHeaderDont}>❌ JANGAN DILAKUKAN:</Text>
+                          <Text style={styles.boxHeaderDont}>{t('❌ JANGAN DILAKUKAN:', '❌ DO NOT:')}</Text>
                           {step.dont.map((item, dnIdx) => (
                             <View key={dnIdx} style={{ flexDirection: 'row', gap: 6, marginBottom: 3 }}>
                               <Text style={{ color: '#f87171', fontSize: 11 }}>•</Text>

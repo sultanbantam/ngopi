@@ -129,7 +129,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
     if (!trimmed) return;
     const cleanName = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
     if (formInvitees.some((i) => i.name.toLowerCase() === cleanName.toLowerCase())) {
-      Alert.alert('Info', 'Teman ini sudah ada dalam daftar undangan.');
+      Alert.alert(t('Info', 'Info'), t('Teman ini sudah ada dalam daftar undangan.', 'This friend is already on the invite list.'));
       return;
     }
     setFormInvitees([...formInvitees, { id: `user_${cleanName}`, name: cleanName }]);
@@ -143,7 +143,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
   // Create Event Submit
   const handleCreateEvent = async () => {
     if (!formTitle.trim()) {
-      Alert.alert('Perhatian', 'Judul agenda tidak boleh kosong.');
+      Alert.alert(t('Perhatian', 'Attention'), t('Judul agenda tidak boleh kosong.', 'Event title cannot be empty.'));
       return;
     }
 
@@ -185,8 +185,11 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
 
       if (res.data?.success) {
         Alert.alert(
-          'Agenda Berhasil Dibuat! 📢',
-          'Undangan telah dikirim ke kawan warkop. Anda bisa memantau status siapa saja yang menerima di tab "Agenda Saya" atau membagikan langsung via WhatsApp.'
+          t('Agenda Berhasil Dibuat! 📢', 'Event Created! 📢'),
+          t(
+            'Undangan telah dikirim ke kawan warkop. Anda bisa memantau status siapa saja yang menerima di tab "Agenda Saya" atau membagikan langsung via WhatsApp.',
+            'Invitations have been sent to your Warkop friends. You can track acceptance status in the "My Events" tab or share directly via WhatsApp.'
+          )
         );
         setFormTitle('');
         setFormDescription('');
@@ -195,7 +198,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
         fetchData();
       }
     } catch (err: any) {
-      Alert.alert('Gagal', err?.response?.data?.error || 'Gagal membuat agenda event.');
+      Alert.alert(t('Gagal', 'Failed'), err?.response?.data?.error || t('Gagal membuat agenda event.', 'Failed to create event.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -221,7 +224,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
           });
         } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
           await navigator.clipboard.writeText(message);
-          Alert.alert('Tautan Tersalin! 📋', 'Pesan undangan telah disalin. Silakan tempelkan ke grup WhatsApp teman-teman Anda.');
+          Alert.alert(t('Tautan Tersalin! 📋', 'Link Copied! 📋'), t('Pesan undangan telah disalin. Silakan tempelkan ke grup WhatsApp teman-teman Anda.', 'Invitation message copied. Paste it into your friends\' WhatsApp group.'));
         }
       } catch (e) {
         // user cancelled or fallback
@@ -248,11 +251,11 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
         { headers }
       );
       if (res.data?.success) {
-        Alert.alert('Berhasil', status === 'accepted' ? 'Undangan diterima! Sampai jumpa di warkop. ☕' : 'Undangan ditolak.');
+        Alert.alert(t('Berhasil', 'Success'), status === 'accepted' ? t('Undangan diterima! Sampai jumpa di warkop. ☕', 'Invitation accepted! See you at the Warkop. ☕') : t('Undangan ditolak.', 'Invitation declined.'));
         fetchData();
       }
     } catch (err: any) {
-      Alert.alert('Gagal', err?.response?.data?.error || 'Gagal merespons undangan.');
+      Alert.alert(t('Gagal', 'Failed'), err?.response?.data?.error || t('Gagal merespons undangan.', 'Failed to respond to invitation.'));
     }
   };
 
@@ -273,27 +276,27 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
         }
       }
     } catch (err: any) {
-      Alert.alert('Gagal Memulai', err?.response?.data?.error || 'Gagal memulai pertandingan event.');
+      Alert.alert(t('Gagal Memulai', 'Failed to Start'), err?.response?.data?.error || t('Gagal memulai pertandingan event.', 'Failed to start event match.'));
     }
   };
 
   // Cancel Event (Host)
   const handleCancelEvent = async (eventId: string) => {
-    Alert.alert('Konfirmasi', 'Apakah Anda yakin ingin membatalkan agenda event ini?', [
-      { text: 'Tidak', style: 'cancel' },
+    Alert.alert(t('Konfirmasi', 'Confirm'), t('Apakah Anda yakin ingin membatalkan agenda event ini?', 'Are you sure you want to cancel this event?'), [
+      { text: t('Tidak', 'No'), style: 'cancel' },
       {
-        text: 'Ya, Batalkan',
+        text: t('Ya, Batalkan', 'Yes, Cancel'),
         style: 'destructive',
         onPress: async () => {
           try {
             const headers = await getAuthHeaders();
             const res = await axios.delete(`${API_URL}/events/${eventId}`, { headers });
             if (res.data?.success) {
-              Alert.alert('Dibatalkan', 'Event telah dibatalkan.');
+              Alert.alert(t('Dibatalkan', 'Cancelled'), t('Event telah dibatalkan.', 'Event has been cancelled.'));
               fetchData();
             }
           } catch (err: any) {
-            Alert.alert('Gagal', err?.response?.data?.error || 'Gagal membatalkan event.');
+            Alert.alert(t('Gagal', 'Failed'), err?.response?.data?.error || t('Gagal membatalkan event.', 'Failed to cancel event.'));
           }
         },
       },
@@ -311,8 +314,8 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                 <Ionicons name="calendar" size={22} color={coffee.accent} />
               </View>
               <View>
-                <Text style={styles.title}>Agenda Main Bareng 📅</Text>
-                <Text style={styles.subtitle}>Jadwal Tanding & Undangan Warung Kopi</Text>
+                <Text style={styles.title}>{t('Agenda Main Bareng 📅', 'Play Together Events 📅')}</Text>
+                <Text style={styles.subtitle}>{t('Jadwal Tanding & Undangan Warung Kopi', 'Match Schedule & Warung Kopi Invitations')}</Text>
               </View>
             </View>
 
@@ -521,7 +524,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                         >
                           <Ionicons name="share-social" size={13} color="#fff" />
                           <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>
-                            Bagikan / Kirim WA 📢
+                            {t('Bagikan / Kirim WA 📢', 'Share / Send WA 📢')}
                           </Text>
                         </TouchableOpacity>
 
@@ -531,7 +534,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                               style={[styles.actionBtn, { backgroundColor: '#7f1d1d' }]}
                               onPress={() => handleCancelEvent(evt.id)}
                             >
-                              <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>Batalkan</Text>
+                              <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>{t('Batalkan', 'Cancel')}</Text>
                             </TouchableOpacity>
 
                             <TouchableOpacity
@@ -540,7 +543,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                             >
                               <Ionicons name="play" size={13} color="#fff" />
                               <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>
-                                Mulai Tanding 🚀
+                                {t('Mulai Tanding 🚀', 'Start Match 🚀')}
                               </Text>
                             </TouchableOpacity>
                           </>
@@ -559,7 +562,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                           >
                             <Ionicons name="enter" size={13} color="#fff" />
                             <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>
-                              Masuk ke Meja Tanding
+                              {t('Masuk ke Meja Tanding', 'Enter Match Table')}
                             </Text>
                           </TouchableOpacity>
                         )}
@@ -578,10 +581,10 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                 <View style={styles.emptyContainer}>
                   <Text style={{ fontSize: 36, marginBottom: 8 }}>✉️</Text>
                   <Text style={{ color: coffee.text, fontWeight: '700', fontSize: 14 }}>
-                    Belum Ada Undangan Masuk
+                    {t('Belum Ada Undangan Masuk', 'No Incoming Invitations')}
                   </Text>
                   <Text style={{ color: coffee.muted, fontSize: 12, textAlign: 'center', marginTop: 4 }}>
-                    Saat kawan warkop mengundang Anda untuk main bareng, undangannya akan muncul di sini.
+                    {t('Saat kawan warkop mengundang Anda untuk main bareng, undangannya akan muncul di sini.', 'When Warkop friends invite you to play together, invitations will appear here.')}
                   </Text>
                 </View>
               ) : (
@@ -593,11 +596,11 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                     <View key={inv.id} style={styles.eventCard}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Text style={{ color: coffee.accent, fontWeight: 'bold', fontSize: 12 }}>
-                          👤 Dari: @{evt.hostName}
+                          👤 {t('Dari', 'From')}: @{evt.hostName}
                         </Text>
                         <View style={[styles.statusBadge, inv.status === 'accepted' ? { backgroundColor: '#15803d' } : isPending ? { backgroundColor: '#d97706' } : { backgroundColor: '#991b1b' }]}>
                           <Text style={{ fontSize: 10, color: '#fff', fontWeight: 'bold' }}>
-                            {inv.status === 'accepted' ? 'HADIR' : inv.status === 'declined' ? 'DITOLAK' : 'MENUNGGU KONFIRMASI'}
+                            {inv.status === 'accepted' ? t('HADIR', 'ACCEPTED') : inv.status === 'declined' ? t('DITOLAK', 'DECLINED') : t('MENUNGGU KONFIRMASI', 'PENDING')}
                           </Text>
                         </View>
                       </View>
@@ -609,7 +612,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
                         <Text style={{ fontSize: 14 }}>{gameOpt.emoji}</Text>
                         <Text style={{ color: coffee.muted, fontSize: 12 }}>
-                          Permainan: <Text style={{ color: '#fff', fontWeight: 'bold' }}>{gameOpt.label}</Text>
+                          {t('Permainan', 'Game')}: <Text style={{ color: '#fff', fontWeight: 'bold' }}>{gameOpt.label}</Text>
                         </Text>
                       </View>
 
@@ -646,7 +649,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                             style={[styles.actionBtn, { backgroundColor: '#7f1d1d' }]}
                             onPress={() => handleRespond(evt.id, 'declined')}
                           >
-                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>Tolak</Text>
+                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>{t('Tolak', 'Decline')}</Text>
                           </TouchableOpacity>
 
                           <TouchableOpacity
@@ -654,7 +657,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                             onPress={() => handleRespond(evt.id, 'accepted')}
                           >
                             <Ionicons name="checkmark" size={14} color="#fff" />
-                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>Hadir (Terima)</Text>
+                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>{t('Hadir (Terima)', 'Accept')}</Text>
                           </TouchableOpacity>
                         </View>
                       )}
@@ -672,7 +675,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                           }}
                         >
                           <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>
-                            Pertandingan Dimulai! Masuk Meja 🚀
+                            {t('Pertandingan Dimulai! Masuk Meja 🚀', 'Match Started! Enter Table 🚀')}
                           </Text>
                         </TouchableOpacity>
                       )}
@@ -688,20 +691,20 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
               <View style={styles.formContainer}>
                 {/* Title */}
-                <Text style={styles.formLabel}>Judul Agenda / Event</Text>
+                <Text style={styles.formLabel}>{t('Judul Agenda / Event', 'Event Title')}</Text>
                 <TextInput
                   style={styles.formInput}
-                  placeholder="Misal: Turnamen Gapleh Malam Minggu"
+                  placeholder={t('Misal: Turnamen Gapleh Malam Minggu', 'e.g., Saturday Night Gapleh Tournament')}
                   placeholderTextColor={coffee.muted}
                   value={formTitle}
                   onChangeText={setFormTitle}
                 />
 
                 {/* Description */}
-                <Text style={styles.formLabel}>Pesan Undangan / Catatan</Text>
+                <Text style={styles.formLabel}>{t('Pesan Undangan / Catatan', 'Invitation Message / Notes')}</Text>
                 <TextInput
                   style={[styles.formInput, { height: 60, textAlignVertical: 'top' }]}
-                  placeholder="Tulis pesan personal untuk kawan yang diundang..."
+                  placeholder={t('Tulis pesan personal untuk kawan yang diundang...', 'Write a personal message for invited friends...')}
                   placeholderTextColor={coffee.muted}
                   value={formDescription}
                   onChangeText={setFormDescription}
@@ -709,7 +712,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                 />
 
                 {/* Game Type Selector */}
-                <Text style={styles.formLabel}>Pilihan Permainan</Text>
+                <Text style={styles.formLabel}>{t('Pilihan Permainan', 'Select Game')}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
                   {GAME_OPTIONS.map((g) => (
                     <TouchableOpacity
@@ -729,14 +732,14 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                 </ScrollView>
 
                 {/* Schedule Presets */}
-                <Text style={styles.formLabel}>Waktu Pertandingan</Text>
+                <Text style={styles.formLabel}>{t('Waktu Pertandingan', 'Match Time')}</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
                   <TouchableOpacity
                     style={[styles.presetBtn, formDatePreset === 'tonight' && styles.presetBtnActive]}
                     onPress={() => setFormDatePreset('tonight')}
                   >
                     <Text style={[styles.presetBtnText, formDatePreset === 'tonight' && styles.presetBtnTextActive]}>
-                      🌙 Nanti Malam (20:00)
+                      {t('🌙 Nanti Malam (20:00)', '🌙 Tonight (20:00)')}
                     </Text>
                   </TouchableOpacity>
 
@@ -745,7 +748,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                     onPress={() => setFormDatePreset('tomorrow')}
                   >
                     <Text style={[styles.presetBtnText, formDatePreset === 'tomorrow' && styles.presetBtnTextActive]}>
-                      ☀️ Besok Malam (20:00)
+                      {t('☀️ Besok Malam (20:00)', '☀️ Tomorrow (20:00)')}
                     </Text>
                   </TouchableOpacity>
 
@@ -754,13 +757,13 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                     onPress={() => setFormDatePreset('weekend')}
                   >
                     <Text style={[styles.presetBtnText, formDatePreset === 'weekend' && styles.presetBtnTextActive]}>
-                      🎉 Akhir Pekan
+                      {t('🎉 Akhir Pekan', '🎉 Weekend')}
                     </Text>
                   </TouchableOpacity>
                 </View>
 
                 {/* Max Players */}
-                <Text style={styles.formLabel}>Kapasitas Meja</Text>
+                <Text style={styles.formLabel}>{t('Kapasitas Meja', 'Table Capacity')}</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
                   {[2, 3, 4, 6].map((num) => (
                     <TouchableOpacity
@@ -769,25 +772,25 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                       onPress={() => setFormMaxPlayers(num)}
                     >
                       <Text style={[styles.numBtnText, formMaxPlayers === num && styles.numBtnTextActive]}>
-                        {num} Pemain
+                        {num} {t('Pemain', 'Players')}
                       </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
 
                 {/* Invitees Input */}
-                <Text style={styles.formLabel}>Undang Kawan Warkop</Text>
+                <Text style={styles.formLabel}>{t('Undang Kawan Warkop', 'Invite Warkop Friends')}</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                   <TextInput
                     style={[styles.formInput, { flex: 1, marginBottom: 0 }]}
-                    placeholder="Ketik username teman (cth: budi, siti)..."
+                    placeholder={t('Ketik username teman (cth: budi, siti)...', 'Type friend username (e.g. budi, siti)...')}
                     placeholderTextColor={coffee.muted}
                     value={formInviteeInput}
                     onChangeText={setFormInviteeInput}
                     onSubmitEditing={handleAddInvitee}
                   />
                   <TouchableOpacity style={styles.addInviteeBtn} onPress={handleAddInvitee}>
-                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 12 }}>+ Tambah</Text>
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 12 }}>{t('+ Tambah', '+ Add')}</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -818,7 +821,7 @@ export default function GameEventModal({ visible, onClose, onEventStarted }: Gam
                   ) : (
                     <>
                       <Ionicons name="send" size={16} color="#fff" />
-                      <Text style={styles.submitEventBtnText}>Jadwalkan & Kirim Undangan</Text>
+                      <Text style={styles.submitEventBtnText}>{t('Jadwalkan & Kirim Undangan', 'Schedule & Send Invitations')}</Text>
                     </>
                   )}
                 </TouchableOpacity>

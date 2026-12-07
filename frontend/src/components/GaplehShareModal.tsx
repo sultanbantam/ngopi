@@ -140,7 +140,7 @@ export default function GaplehShareModal({ visible, onClose, data }: GaplehShare
       setCopySuccess(true);
       setTimeout(() => setCopySuccess(false), 2000);
       if (Platform.OS !== 'web') {
-        Alert.alert('Berhasil', 'Caption & link referral kemenangan berhasil disalin!');
+        Alert.alert(t('Berhasil', 'Success'), t('Caption & link referral kemenangan berhasil disalin!', 'Victory caption & referral link copied!'));
       }
     } catch {
       Alert.alert('Info', fullText);
@@ -342,7 +342,7 @@ export default function GaplehShareModal({ visible, onClose, data }: GaplehShare
           <View style={styles.topBar}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text style={{ fontSize: 20 }}>🔥</Text>
-              <Text style={styles.topBarTitle}>Bagikan Kemenangan Sosmed</Text>
+              <Text style={styles.topBarTitle}>{t('Bagikan Kemenangan Sosmed', 'Share Victory to Social Media')}</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
               <Ionicons name="close" size={22} color={coffee.secondary} />
@@ -413,15 +413,15 @@ export default function GaplehShareModal({ visible, onClose, data }: GaplehShare
                       <Text style={{ color: tStyles.tileDotColor, fontSize: 13, fontWeight: '900', marginTop: 2 }}>
                         Rp {data.gameStats?.money ?? 1500}
                       </Text>
-                      <Text style={{ color: tStyles.tileDotColor, fontSize: 9, opacity: 0.8 }}>Saldo Akhir</Text>
+                      <Text style={{ color: tStyles.tileDotColor, fontSize: 9, opacity: 0.8 }}>{t('Saldo Akhir', 'Final Balance')}</Text>
                     </View>
                     <Text style={{ fontSize: 18, color: tStyles.subColor, fontWeight: 'bold' }}>⭐</Text>
                     <View style={{ backgroundColor: tStyles.tileBg, borderColor: tStyles.accentColor, borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center' }}>
                       <Text style={{ fontSize: 20 }}>🏠</Text>
                       <Text style={{ color: tStyles.tileDotColor, fontSize: 13, fontWeight: '900', marginTop: 2 }}>
-                        {data.gameStats?.propertiesCount ?? 1} Aset
+                        {data.gameStats?.propertiesCount ?? 1} {t('Aset', 'Assets')}
                       </Text>
-                      <Text style={{ color: tStyles.tileDotColor, fontSize: 9, opacity: 0.8 }}>Properti Dimiliki</Text>
+                      <Text style={{ color: tStyles.tileDotColor, fontSize: 9, opacity: 0.8 }}>{t('Properti Dimiliki', 'Properties Owned')}</Text>
                     </View>
                   </View>
                 ) : data.gameType && data.gameType !== 'gapleh' ? (
@@ -485,12 +485,12 @@ export default function GaplehShareModal({ visible, onClose, data }: GaplehShare
             {/* Hook Caption Box & Regenerate Button */}
             <View style={styles.captionBoxContainer}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <Text style={styles.captionLabel}>Hook / Caption Viral</Text>
+                <Text style={styles.captionLabel}>{t('Hook / Caption Viral', 'Viral Hook / Caption')}</Text>
                 {hooksList.length > 1 && (
                   <TouchableOpacity style={styles.cycleHookBtn} onPress={handleCycleHook}>
                     <Ionicons name="refresh" size={12} color={coffee.accent} />
                     <Text style={styles.cycleHookText}>
-                      Ganti Hook ({hookIndex + 1}/{hooksList.length})
+                      {t('Ganti Hook', 'Change Hook')} ({hookIndex + 1}/{hooksList.length})
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -508,7 +508,7 @@ export default function GaplehShareModal({ visible, onClose, data }: GaplehShare
                   color={copySuccess ? '#10b981' : coffee.buttonText}
                 />
                 <Text style={[styles.copyBtnText, copySuccess && { color: '#10b981' }]}>
-                  {copySuccess ? 'Tersalin ke Clipboard!' : 'Salin Caption & Link'}
+                  {copySuccess ? t('Tersalin ke Clipboard!', 'Copied to Clipboard!') : t('Salin Caption & Link', 'Copy Caption & Link')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -531,10 +531,10 @@ export default function GaplehShareModal({ visible, onClose, data }: GaplehShare
               <Text style={{ fontSize: 18 }}>🎁</Text>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: '#fb923c', fontSize: 11, fontWeight: '800' }}>
-                  Bonus Referral Kemenangan (+50 Poin)
+                  {t('Bonus Referral Kemenangan (+50 Poin)', 'Victory Referral Bonus (+50 Points)')}
                 </Text>
                 <Text style={{ color: coffee.secondary, fontSize: 10, marginTop: 1 }}>
-                  Setiap kawan yang bergabung melalui link kemenangan Anda akan memberi Anda +50 Poin Warkop!
+                  {t('Setiap kawan yang bergabung melalui link kemenangan Anda akan memberi Anda +50 Poin Warkop!', 'Every friend who joins via your victory link earns you +50 Warkop Points!')}
                 </Text>
               </View>
             </View>
@@ -562,7 +562,7 @@ export default function GaplehShareModal({ visible, onClose, data }: GaplehShare
                 onPress={() => handleShareSocial('twitter')}
               >
                 <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 16 }}>𝕏</Text>
-                <Text style={styles.socialBtnText}>Post ke X</Text>
+                <Text style={styles.socialBtnText}>{t('Post ke X', 'Post to X')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -578,7 +578,7 @@ export default function GaplehShareModal({ visible, onClose, data }: GaplehShare
                 onPress={() => handleShareSocial('native')}
               >
                 <Ionicons name="share-social-outline" size={16} color={coffee.buttonText} />
-                <Text style={[styles.socialBtnText, { color: coffee.buttonText }]}>Lainnya</Text>
+                <Text style={[styles.socialBtnText, { color: coffee.buttonText }]}>{t('Lainnya', 'More')}</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>

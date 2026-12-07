@@ -186,15 +186,15 @@ export default function ChessProArenaModal({
         setLegalMoves([]);
         setLastMove(null);
         setInCheck(false);
-        setBotComment(bot.quotes?.start || `Ayo tanding, ${storedUsername || 'Kawan'}!`);
+        setBotComment(bot.quotes?.start || t(`Ayo tanding, ${storedUsername || 'Kawan'}!`, `Let's play, ${storedUsername || 'Friend'}!`));
         setUserBalance(res.data.current_points ?? userBalance);
         setIsNegative((res.data.current_points ?? userBalance) < 0);
         setViewState('playing');
       } else {
-        Alert.alert('Gagal Memulai', res.data?.error || 'Tidak dapat memulai pertandingan.');
+        Alert.alert(t('Gagal Memulai', 'Failed to Start'), res.data?.error || t('Tidak dapat memulai pertandingan.', 'Unable to start match.'));
       }
     } catch (err: any) {
-      Alert.alert('Kesalahan', err.response?.data?.error || err.message || 'Gagal memulai pertandingan.');
+      Alert.alert(t('Kesalahan', 'Error'), err.response?.data?.error || err.message || t('Gagal memulai pertandingan.', 'Failed to start match.'));
     } finally {
       setLoading(false);
     }
@@ -354,33 +354,36 @@ export default function ChessProArenaModal({
           return;
         }
       } else {
-        Alert.alert('Gagal Gerak', apiRes.data?.error || 'Langkah tidak valid.');
+        Alert.alert(t('Gagal Gerak', 'Invalid Move'), apiRes.data?.error || t('Langkah tidak valid.', 'Invalid move.'));
       }
     } catch (err: any) {
       setIsBotThinking(false);
-      Alert.alert('Kesalahan', err.response?.data?.error || err.message || 'Gagal memproses langkah.');
+      Alert.alert(t('Kesalahan', 'Error'), err.response?.data?.error || err.message || t('Gagal memproses langkah.', 'Failed to process move.'));
     }
   };
 
   // Surrender / Resign button
   const handleResign = () => {
-    const confirmMessage = `Apakah Anda yakin ingin menyerah melawan ${activeBot?.name || 'Bot'}? Penalti ${activeBot?.stake || 50} poin kompetisi akan dipotong dari saldo Anda.`;
+    const confirmMessage = t(
+      `Apakah Anda yakin ingin menyerah melawan ${activeBot?.name || 'Bot'}? Penalti ${activeBot?.stake || 50} poin kompetisi akan dipotong dari saldo Anda.`,
+      `Are you sure you want to resign against ${activeBot?.name || 'Bot'}? A penalty of ${activeBot?.stake || 50} competition points will be deducted from your balance.`
+    );
 
     if (Platform.OS === 'web') {
       const ok = typeof window !== 'undefined' ? window.confirm(confirmMessage) : true;
       if (ok) {
-        finishWithResult('lose', 'Anda menyerah.');
+        finishWithResult('lose', t('Anda menyerah.', 'You resigned.'));
       }
     } else {
       Alert.alert(
-        'Menyerah?',
+        t('Menyerah?', 'Resign?'),
         confirmMessage,
         [
-          { text: 'Lanjut Main', style: 'cancel' },
+          { text: t('Lanjut Main', 'Keep Playing'), style: 'cancel' },
           {
-            text: 'Ya, Menyerah',
+            text: t('Ya, Menyerah', 'Yes, Resign'),
             style: 'destructive',
-            onPress: () => finishWithResult('lose', 'Anda menyerah.'),
+            onPress: () => finishWithResult('lose', t('Anda menyerah.', 'You resigned.')),
           },
         ]
       );
@@ -627,21 +630,21 @@ export default function ChessProArenaModal({
             style={styles.backButton}
             onPress={() => {
               if (viewState === 'playing') {
-                const leaveMsg = 'Pertandingan sedang berjalan. Jika keluar sekarang, Anda dianggap menyerah!';
+                const leaveMsg = t('Pertandingan sedang berjalan. Jika keluar sekarang, Anda dianggap menyerah!', 'Match in progress. Leaving now counts as a resignation!');
                 if (Platform.OS === 'web') {
                   if (typeof window !== 'undefined' && window.confirm(leaveMsg)) {
-                    finishWithResult('lose', 'Pemain meninggalkan papan.');
+                    finishWithResult('lose', t('Pemain meninggalkan papan.', 'Player left the board.'));
                   }
                 } else {
                   Alert.alert(
-                    'Keluar Pertandingan?',
+                    t('Keluar Pertandingan?', 'Leave Match?'),
                     leaveMsg,
                     [
-                      { text: 'Tetap Main', style: 'cancel' },
+                      { text: t('Tetap Main', 'Stay'), style: 'cancel' },
                       {
-                        text: 'Keluar & Menyerah',
+                        text: t('Keluar & Menyerah', 'Leave & Resign'),
                         style: 'destructive',
-                        onPress: () => finishWithResult('lose', 'Pemain meninggalkan papan.'),
+                        onPress: () => finishWithResult('lose', t('Pemain meninggalkan papan.', 'Player left the board.')),
                       },
                     ]
                   );
@@ -657,9 +660,9 @@ export default function ChessProArenaModal({
           <View style={{ flex: 1, alignItems: 'center' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <MaterialCommunityIcons name="chess-king" size={20} color={coffee.accent} />
-              <Text style={styles.headerTitle}>CATUR PROFESIONAL</Text>
+              <Text style={styles.headerTitle}>{t('CATUR PROFESIONAL', 'PRO CHESS')}</Text>
             </View>
-            <Text style={styles.headerSubtitle}>Stockfish 19 WASM • 9 Bot Berjenjang</Text>
+            <Text style={styles.headerSubtitle}>{t('Stockfish 19 WASM • 9 Bot Berjenjang', 'Stockfish 19 WASM • 9 Tiered Bots')}</Text>
           </View>
 
           <TouchableOpacity
@@ -676,25 +679,25 @@ export default function ChessProArenaModal({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 20 }}>{isNegative ? '⚠️' : '🪙'}</Text>
             <View>
-              <Text style={styles.balanceLabel}>Saldo Poin Warkop Anda</Text>
+              <Text style={styles.balanceLabel}>{t('Saldo Poin Warkop Anda', 'Your Warkop Points Balance')}</Text>
               <Text
                 style={[
                   styles.balanceValue,
                   isNegative ? { color: '#ef4444' } : { color: '#22c55e' },
                 ]}
               >
-                {userBalance > 0 ? `+${userBalance.toLocaleString('id-ID')}` : userBalance.toLocaleString('id-ID')} Poin
+                {userBalance > 0 ? `+${formatNumber(userBalance)}` : formatNumber(userBalance)} {t('Poin', 'Pts')}
               </Text>
             </View>
           </View>
 
           {isNegative ? (
             <View style={styles.minusBadge}>
-              <Text style={styles.minusBadgeText}>SALDO MINUS</Text>
+              <Text style={styles.minusBadgeText}>{t('SALDO MINUS', 'NEGATIVE BALANCE')}</Text>
             </View>
           ) : (
             <View style={styles.normalBadge}>
-              <Text style={styles.normalBadgeText}>SIAP TANDING</Text>
+              <Text style={styles.normalBadgeText}>{t('SIAP TANDING', 'READY TO PLAY')}</Text>
             </View>
           )}
         </View>
@@ -726,14 +729,17 @@ export default function ChessProArenaModal({
           >
             {/* Arena Intro Banner */}
             <View style={styles.arenaBanner}>
-              <Text style={styles.arenaBannerTitle}>🏆 Arena Asah Otak & Strategi Catur Stockfish</Text>
+              <Text style={styles.arenaBannerTitle}>{t('🏆 Arena Asah Otak & Strategi Catur Stockfish', '🏆 Stockfish Chess Strategy & Brain Arena')}</Text>
               <Text style={styles.arenaBannerDesc}>
-                Setiap bot memiliki kedalaman analisis taktik catur yang berbeda. Menangkan pertandingan untuk meraup poin warkop, atau hadapi resiko pengurangan poin jika kalah. Saldo 0 atau minus tetap bisa bermain!
+                {t(
+                  'Setiap bot memiliki kedalaman analisis taktik catur yang berbeda. Menangkan pertandingan untuk meraup poin warkop, atau hadapi resiko pengurangan poin jika kalah. Saldo 0 atau minus tetap bisa bermain!',
+                  'Each bot has a different tactical analysis depth. Win matches to earn Warkop points, or risk losing points on defeat. 0 or negative balance can still play!'
+                )}
               </Text>
             </View>
 
             {/* 9 Bot Cards Grid */}
-            <Text style={styles.sectionTitle}>PILIH BOT LAWAN (9 TINGKATAN)</Text>
+            <Text style={styles.sectionTitle}>{t('PILIH BOT LAWAN (9 TINGKATAN)', 'CHOOSE OPPONENT BOT (9 TIERS)')}</Text>
 
             <View style={{ gap: 12, marginTop: 8 }}>
               {bots.map((bot) => {
@@ -772,7 +778,7 @@ export default function ChessProArenaModal({
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 }}>
                           <Text style={styles.botElo}>🎯 Elo ~{bot.elo_estimate}</Text>
                           <Text style={[styles.botStake, isMax && { color: '#fbbf24', fontWeight: '900' }]}>
-                            ⚔️ Bobot Poin: ±{bot.stake.toLocaleString('id-ID')} Poin
+                            ⚔️ {t('Bobot Poin:', 'Point Stake:')} ±{formatNumber(bot.stake)} {t('Poin', 'Pts')}
                           </Text>
                         </View>
                       </View>
@@ -798,7 +804,7 @@ export default function ChessProArenaModal({
                           isMax && { color: '#1e293b', fontWeight: '900' },
                         ]}
                       >
-                        Tantang ({bot.stake > 0 ? `±${bot.stake}` : '0'})
+                        {t('Tantang', 'Challenge')} ({bot.stake > 0 ? `±${bot.stake}` : '0'})
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -809,7 +815,7 @@ export default function ChessProArenaModal({
             {/* Match History Table */}
             {history.length > 0 && (
               <View style={{ marginTop: 24 }}>
-                <Text style={styles.sectionTitle}>RIWAYAT PERTANDINGAN TERAKHIR</Text>
+                <Text style={styles.sectionTitle}>{t('RIWAYAT PERTANDINGAN TERAKHIR', 'RECENT MATCH HISTORY')}</Text>
                 <View style={styles.historyContainer}>
                   {history.slice(0, 10).map((item, idx) => {
                     const isWin = item.result === 'win';
@@ -879,11 +885,11 @@ export default function ChessProArenaModal({
               {isBotThinking ? (
                 <View style={styles.thinkingPill}>
                   <ActivityIndicator size="small" color="#f59e0b" />
-                  <Text style={styles.thinkingText}>Berpikir...</Text>
+                  <Text style={styles.thinkingText}>{t('Berpikir...', 'Thinking...')}</Text>
                 </View>
               ) : (
                 <View style={styles.readyPill}>
-                  <Text style={styles.readyText}>⚫ Hitam</Text>
+                  <Text style={styles.readyText}>{t('⚫ Hitam', '⚫ Black')}</Text>
                 </View>
               )}
             </View>
@@ -900,12 +906,12 @@ export default function ChessProArenaModal({
             {chessInstance.isCheckmate() ? (
               <View style={[styles.checkAlertBanner, { backgroundColor: 'rgba(239, 68, 68, 0.35)', borderColor: '#ef4444' }]}>
                 <Text style={[styles.checkAlertText, { color: '#fca5a5', fontSize: 12 }]}>
-                  💀 SKAKMAT! PERTANDINGAN SELESAI
+                  {t('💀 SKAKMAT! PERTANDINGAN SELESAI', '💀 CHECKMATE! GAME OVER')}
                 </Text>
               </View>
             ) : inCheck ? (
               <View style={styles.checkAlertBanner}>
-                <Text style={styles.checkAlertText}>🚨 SKAK! RAJA DALAM ANCAMAN BAHAYA!</Text>
+                <Text style={styles.checkAlertText}>{t('🚨 SKAK! RAJA DALAM ANCAMAN BAHAYA!', '🚨 CHECK! KING IN DANGER!')}</Text>
               </View>
             ) : null}
 
@@ -921,14 +927,14 @@ export default function ChessProArenaModal({
                   <Text style={{ fontSize: 22 }}>☕</Text>
                 </View>
                 <View>
-                  <Text style={styles.playerName}>Anda (Bidak Putih ⚪)</Text>
+                  <Text style={styles.playerName}>{t('Anda (Bidak Putih ⚪)', 'You (White Pieces ⚪)')}</Text>
                   <Text
                     style={[
                       styles.playerBalance,
                       isNegative ? { color: '#ef4444' } : { color: '#22c55e' },
                     ]}
                   >
-                    Saldo: {userBalance.toLocaleString('id-ID')} Poin
+                    {t('Saldo:', 'Balance:')} {formatNumber(userBalance)} {t('Poin', 'Pts')}
                   </Text>
                 </View>
               </View>
@@ -941,7 +947,7 @@ export default function ChessProArenaModal({
                 ]}
               >
                 <Text style={styles.turnBadgeText}>
-                  {!isBotThinking ? 'Giliran Anda!' : 'Menunggu Bot...'}
+                  {!isBotThinking ? t('Giliran Anda!', 'Your Turn!') : t('Menunggu Bot...', 'Waiting for Bot...')}
                 </Text>
               </View>
             </View>
@@ -953,7 +959,7 @@ export default function ChessProArenaModal({
                 onPress={() => setFlipBoard((f) => !f)}
               >
                 <Ionicons name="swap-vertical" size={16} color={coffee.text} />
-                <Text style={styles.gameControlBtnText}>Balik Papan</Text>
+                <Text style={styles.gameControlBtnText}>{t('Balik Papan', 'Flip Board')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -961,13 +967,16 @@ export default function ChessProArenaModal({
                 onPress={handleResign}
               >
                 <Ionicons name="flag" size={16} color="#ef4444" />
-                <Text style={[styles.gameControlBtnText, { color: '#ef4444' }]}>Menyerah</Text>
+                <Text style={[styles.gameControlBtnText, { color: '#ef4444' }]}>{t('Menyerah', 'Resign')}</Text>
               </TouchableOpacity>
             </View>
 
             {/* Hint Text */}
             <Text style={styles.instructionText}>
-              Sentuh bidak Anda untuk melihat titik kemungkinan gerak legal, lalu sentuh kotak tujuan.
+              {t(
+                'Sentuh bidak Anda untuk melihat titik kemungkinan gerak legal, lalu sentuh kotak tujuan.',
+                'Tap your piece to see legal move dots, then tap the destination square.'
+              )}
             </Text>
           </ScrollView>
         ) : (
@@ -987,10 +996,10 @@ export default function ChessProArenaModal({
 
               <Text style={styles.gameOverTitle}>
                 {gameOverResult?.result === 'win'
-                  ? 'KEMENANGAN GEMILANG!'
+                  ? t('KEMENANGAN GEMILANG!', 'BRILLIANT VICTORY!')
                   : gameOverResult?.result === 'draw'
-                  ? 'PERTANDINGAN REMIS'
-                  : 'KEKALAHAN'}
+                  ? t('PERTANDINGAN REMIS', 'MATCH DRAW')
+                  : t('KEKALAHAN', 'DEFEAT')}
               </Text>
 
               {gameOverResult?.reason && (
@@ -1000,14 +1009,14 @@ export default function ChessProArenaModal({
               {/* Bot Comment */}
               {gameOverResult?.botQuote && (
                 <View style={styles.gameOverQuoteBox}>
-                  <Text style={styles.gameOverQuoteAuthor}>Komentar {activeBot?.name}:</Text>
+                  <Text style={styles.gameOverQuoteAuthor}>{t('Komentar', 'Comment from')} {activeBot?.name}:</Text>
                   <Text style={styles.gameOverQuoteText}>"{gameOverResult.botQuote}"</Text>
                 </View>
               )}
 
               {/* Points Adjustment Box */}
               <View style={styles.outcomePointsBox}>
-                <Text style={styles.outcomePointsLabel}>HASIL POIN ADU STRATEGI</Text>
+                <Text style={styles.outcomePointsLabel}>{t('HASIL POIN ADU STRATEGI', 'STRATEGY MATCH POINTS RESULT')}</Text>
                 <Text
                   style={[
                     styles.outcomePointsVal,
@@ -1019,15 +1028,15 @@ export default function ChessProArenaModal({
                   ]}
                 >
                   {(gameOverResult?.pointsChanged || 0) > 0
-                    ? `+${gameOverResult?.pointsChanged.toLocaleString('id-ID')}`
-                    : gameOverResult?.pointsChanged?.toLocaleString('id-ID')}{' '}
-                  Poin
+                    ? `+${formatNumber(gameOverResult?.pointsChanged || 0)}`
+                    : formatNumber(gameOverResult?.pointsChanged || 0)}{' '}
+                  {t('Poin', 'Pts')}
                 </Text>
 
                 <View style={styles.outcomeDivider} />
 
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
-                  <Text style={{ color: coffee.secondary, fontSize: 13 }}>Saldo Poin Baru:</Text>
+                  <Text style={{ color: coffee.secondary, fontSize: 13 }}>{t('Saldo Poin Baru:', 'New Point Balance:')}</Text>
                   <Text
                     style={{
                       color: (gameOverResult?.newBalance || 0) < 0 ? '#ef4444' : '#22c55e',
@@ -1035,7 +1044,7 @@ export default function ChessProArenaModal({
                       fontSize: 14,
                     }}
                   >
-                    {gameOverResult?.newBalance?.toLocaleString('id-ID')} Poin
+                    {formatNumber(gameOverResult?.newBalance || 0)} {t('Poin', 'Pts')}
                   </Text>
                 </View>
               </View>
@@ -1046,7 +1055,10 @@ export default function ChessProArenaModal({
                   <Ionicons name="warning" size={20} color="#f59e0b" />
                   <Text style={styles.negativeWarningText}>
                     {gameOverResult?.warningMsg ||
-                      `Poin Anda sekarang ${gameOverResult?.newBalance}. Terus main dan menangkan kembali poin Anda!`}
+                      t(
+                        `Poin Anda sekarang ${gameOverResult?.newBalance}. Terus main dan menangkan kembali poin Anda!`,
+                        `Your points are now ${gameOverResult?.newBalance}. Keep playing and win your points back!`
+                      )}
                   </Text>
                 </View>
               )}
@@ -1059,7 +1071,7 @@ export default function ChessProArenaModal({
                     onPress={() => handleStartMatch(activeBot)}
                   >
                     <Ionicons name="reload" size={18} color={coffee.buttonText} />
-                    <Text style={styles.rematchBtnText}>Tanding Ulang Lawan {activeBot.name}</Text>
+                    <Text style={styles.rematchBtnText}>{t('Tanding Ulang Lawan', 'Rematch Against')} {activeBot.name}</Text>
                   </TouchableOpacity>
                 )}
 
@@ -1068,7 +1080,7 @@ export default function ChessProArenaModal({
                   onPress={() => setViewState('lobby')}
                 >
                   <MaterialCommunityIcons name="view-grid" size={18} color={coffee.accent} />
-                  <Text style={styles.backLobbyBtnText}>Pilih Bot Lawan Lainnya</Text>
+                  <Text style={styles.backLobbyBtnText}>{t('Pilih Bot Lawan Lainnya', 'Choose Another Bot')}</Text>
                 </TouchableOpacity>
               </View>
             </View>

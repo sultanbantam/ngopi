@@ -35,18 +35,23 @@ export default function LoginScreen() {
   const [forgotWhatsappUrl, setForgotWhatsappUrl] = useState('');
   const [piLoading, setPiLoading] = useState(false);
   const [piInfoVisible, setPiInfoVisible] = useState(false);
+  const [piLoginModalVisible, setPiLoginModalVisible] = useState<boolean>(() => isRunningInPiBrowser());
   const [piLinkCopied, setPiLinkCopied] = useState(false);
   const [isPiBrowser, setIsPiBrowser] = useState<boolean>(() => isRunningInPiBrowser());
   const params = useLocalSearchParams();
 
   useEffect(() => {
     let active = true;
-    if (Platform.OS !== 'web') {
+    if (Platform.OS !== 'web' || (typeof window !== 'undefined' && (window as any).ReactNativeWebView)) {
       setIsPiBrowser(false);
+      setPiLoginModalVisible(false);
       return;
     }
     detectPiBrowserAsync().then((detected) => {
-      if (active) setIsPiBrowser(detected);
+      if (active) {
+        setIsPiBrowser(detected);
+        if (detected) setPiLoginModalVisible(true);
+      }
     });
     return () => {
       active = false;
@@ -383,7 +388,15 @@ export default function LoginScreen() {
                     borderColor: '#7E22CE',
                   },
                 ]}
-                onPress={() => {
+                onPress={async () => {
+                  setPiLoading(true);
+                  const detected = await detectPiBrowserAsync();
+                  setPiLoading(false);
+                  if (detected) {
+                    setIsPiBrowser(true);
+                    await handlePiLogin();
+                    return;
+                  }
                   setPiLinkCopied(false);
                   setPiInfoVisible(true);
                 }}
@@ -509,6 +522,55 @@ export default function LoginScreen() {
                 )}
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal Login Langsung saat dibuka di Pi Browser */}
+      <Modal
+        visible={isPiBrowser && piLoginModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPiLoginModalVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <View style={[styles.card, { maxWidth: 420, width: '100%', borderWidth: 1.5, borderColor: '#A855F7' }]}>
+            <Text style={{ color: '#FDE047', fontSize: 18, fontWeight: '800', marginBottom: 8, textAlign: 'center' }}>
+              π {t('Masuk dengan Pi Network', 'Login with Pi Network')}
+            </Text>
+            <Text style={{ color: '#E2E8F0', fontSize: 13, lineHeight: 20, marginBottom: 16, textAlign: 'center' }}>
+              {t(
+                'Anda terdeteksi mengakses Ngopi melalui Pi Browser. Ketuk tombol di bawah untuk langsung masuk dengan akun Pi Anda.',
+                'Pi Browser detected. Tap below to sign in directly with your Pi Network account.'
+              )}
+            </Text>
+            <TouchableOpacity
+              style={[
+                styles.button,
+                {
+                  marginTop: 4,
+                  backgroundColor: '#3B1E54',
+                  borderWidth: 1,
+                  borderColor: '#A855F7',
+                },
+              ]}
+              onPress={handlePiLogin}
+              disabled={piLoading}
+            >
+              {piLoading ? (
+                <ActivityIndicator color="#FDE047" />
+              ) : (
+                <Text style={[styles.buttonText, { color: '#FDE047' }]}>
+                  π {t('Masuk dengan Pi Network', 'Login with Pi Network')}
+                </Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.button, { marginTop: 10, backgroundColor: '#261C15' }]}
+              onPress={() => setPiLoginModalVisible(false)}
+            >
+              <Text style={styles.buttonText}>{t('Pakai Login Ngopi', 'Use Ngopi Login')}</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>

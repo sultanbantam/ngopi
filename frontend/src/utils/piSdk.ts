@@ -47,6 +47,8 @@ export function isRunningInPiBrowser(): boolean {
 
   return (
     ua.includes('pibrowser') ||
+    ua.includes('pi/') ||
+    ua.includes('minepi') ||
     ref.includes('minepi.com') ||
     ancestor.includes('minepi.com')
   );
@@ -70,7 +72,13 @@ export async function detectPiBrowserAsync(): Promise<boolean> {
   const ua = String(window.navigator?.userAgent || '').toLowerCase();
   const ref = String(typeof document !== 'undefined' ? document.referrer || '' : '').toLowerCase();
   const ancestor = String(window.location?.ancestorOrigins?.[0] || '').toLowerCase();
-  if (ua.includes('pibrowser') || ref.includes('minepi.com') || ancestor.includes('minepi.com')) {
+  if (
+    ua.includes('pibrowser') ||
+    ua.includes('pi/') ||
+    ua.includes('minepi') ||
+    ref.includes('minepi.com') ||
+    ancestor.includes('minepi.com')
+  ) {
     try {
       await ensurePiSdk();
     } catch {}
@@ -82,8 +90,8 @@ export async function detectPiBrowserAsync(): Promise<boolean> {
     const pi = (await ensurePiSdk()) as any;
     if (typeof pi.nativeFeaturesList === 'function') {
       const features = await Promise.race([
-        pi.nativeFeaturesList(),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 900)),
+        pi.nativeFeaturesList().catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
       ]);
       if (Array.isArray(features)) {
         piBrowserVerified = true;
@@ -91,7 +99,8 @@ export async function detectPiBrowserAsync(): Promise<boolean> {
       }
     }
   } catch {
-    // Not in Pi Browser
+    // Allow retry on transient SDK load failure
+    return false;
   }
   piBrowserVerified = false;
   return false;

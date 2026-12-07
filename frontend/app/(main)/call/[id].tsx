@@ -569,14 +569,13 @@ export default function CallScreen() {
         const data = await res.json().catch(() => ({}));
         if (!isCallActive) return;
         if (!res.ok || data?.status !== 'ringing' || !data?.signal) {
+          // Dismiss stale call notification routes immediately instead of leaving "Call already ended" on screen
           setCallPhase('ended');
-          setStatus(
-            data?.status === 'rejected'
-              ? t('Panggilan ditolak', 'Call declined')
-              : data?.status === 'accepted'
-                ? t('Panggilan sudah dijawab', 'Call already answered')
-                : t('Panggilan sudah berakhir', 'Call already ended')
-          );
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace('/(main)/warkop');
+          }
           return;
         }
         recoveredSignalRef.current = data.signal;

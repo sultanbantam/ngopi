@@ -273,7 +273,15 @@ export default function NgopiWebViewContainer() {
 
     Notifications.getLastNotificationResponseAsync()
       .then((lastResp) => {
-        if (lastResp) navigateFromNotification(lastResp);
+        if (!lastResp) return;
+        const data = lastResp?.notification?.request?.content?.data as any;
+        const route = sanitizeNgopiRoutePath(data?.routePath);
+        const notifDate = Number(lastResp?.notification?.date || 0);
+        // Never replay stale incoming call notifications on cold start (> 60s old)
+        if (route?.startsWith('/call/') && notifDate > 0 && Date.now() - notifDate > 60_000) {
+          return;
+        }
+        navigateFromNotification(lastResp);
       })
       .catch(() => {});
 

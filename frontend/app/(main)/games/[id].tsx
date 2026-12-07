@@ -407,7 +407,7 @@ export default function GameTableScreen() {
   // Action: UNO Play Card
   const handleUnoCardPress = (card: any) => {
     if (!isMyTurn) {
-      Alert.alert('Perhatian', 'Bukan giliran Anda!');
+      Alert.alert(t('Perhatian', 'Attention'), t('Bukan giliran Anda!', 'Not your turn!'));
       return;
     }
     if (card.color === 'wild') {
@@ -428,7 +428,7 @@ export default function GameTableScreen() {
       },
       (res: any) => {
         if (!res?.success) {
-          Alert.alert('Langkah Gagal', res?.error || 'Kartu tidak cocok dengan warna atau angka di meja.');
+          Alert.alert(t('Langkah Gagal', 'Move Failed'), res?.error || t('Kartu tidak cocok dengan warna atau angka di meja.', 'Card does not match color or number on the table.'));
         }
       }
     );
@@ -455,7 +455,7 @@ export default function GameTableScreen() {
       },
       (res: any) => {
         if (!res?.success) {
-          Alert.alert('Info', res?.error || 'Pemain sudah panggil UNO.');
+          Alert.alert('Info', res?.error || t('Pemain sudah panggil UNO.', 'Player already called UNO.'));
         }
       }
     );
@@ -466,7 +466,7 @@ export default function GameTableScreen() {
     if (!isMyTurn || !socketRef.current || !tableId) return;
     socketRef.current.emit('game:action', { tableId, action: 'roll', payload: {} }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Gagal', res?.error || 'Tidak dapat melempar dadu.');
+        Alert.alert(t('Gagal', 'Failed'), res?.error || t('Tidak dapat melempar dadu.', 'Cannot roll dice.'));
       }
     });
   };
@@ -476,7 +476,7 @@ export default function GameTableScreen() {
     if (!isMyTurn || !socketRef.current || !tableId) return;
     socketRef.current.emit('game:action', { tableId, action: 'roll', payload: {} }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Gagal', res?.error || 'Tidak dapat melempar dadu.');
+        Alert.alert(t('Gagal', 'Failed'), res?.error || t('Tidak dapat melempar dadu.', 'Cannot roll dice.'));
       }
     });
   };
@@ -485,7 +485,7 @@ export default function GameTableScreen() {
     if (!isMyTurn || !socketRef.current || !tableId) return;
     socketRef.current.emit('game:action', { tableId, action: 'buy_property', payload: {} }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Gagal Beli', res?.error || 'Tidak dapat membeli properti.');
+        Alert.alert(t('Gagal Beli', 'Purchase Failed'), res?.error || t('Tidak dapat membeli properti.', 'Cannot buy property.'));
       }
     });
   };
@@ -499,7 +499,7 @@ export default function GameTableScreen() {
     if (!isMyTurn || !socketRef.current || !tableId) return;
     socketRef.current.emit('game:action', { tableId, action: 'build_house', payload: { squareId } }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Gagal Bangun', res?.error || 'Tidak dapat membangun rumah.');
+        Alert.alert(t('Gagal Bangun', 'Build Failed'), res?.error || t('Tidak dapat membangun rumah.', 'Cannot build house.'));
       }
     });
   };
@@ -508,7 +508,7 @@ export default function GameTableScreen() {
     if (!isMyTurn || !socketRef.current || !tableId) return;
     socketRef.current.emit('game:action', { tableId, action: 'pay_jail_fine', payload: {} }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Gagal', res?.error || 'Gagal membayar denda penjara.');
+        Alert.alert(t('Gagal', 'Failed'), res?.error || t('Gagal membayar denda penjara.', 'Failed to pay jail fine.'));
       }
     });
   };
@@ -522,7 +522,7 @@ export default function GameTableScreen() {
     if (!isMyTurn || !socketRef.current || !tableId) return;
     socketRef.current.emit('game:action', { tableId, action: 'end_turn', payload: {} }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Info', res?.error || 'Gagal mengakhiri giliran.');
+        Alert.alert('Info', res?.error || t('Gagal mengakhiri giliran.', 'Failed to end turn.'));
       }
     });
   };
@@ -539,7 +539,7 @@ export default function GameTableScreen() {
       },
       (res: any) => {
         if (!res?.success) {
-          Alert.alert('Langkah Gagal', res?.error || 'Gagal melancarkan serangan.');
+          Alert.alert(t('Langkah Gagal', 'Attack Failed'), res?.error || t('Gagal melancarkan serangan.', 'Failed to launch attack.'));
         }
       }
     );
@@ -556,7 +556,7 @@ export default function GameTableScreen() {
       },
       (res: any) => {
         if (!res?.success) {
-          Alert.alert('Gagal Ganti', res?.error || 'Gagal mengganti monster.');
+          Alert.alert(t('Gagal Ganti', 'Switch Failed'), res?.error || t('Gagal mengganti monster.', 'Failed to switch monster.'));
         }
       }
     );
@@ -1343,7 +1343,7 @@ export default function GameTableScreen() {
     if (!socketRef.current || !tableId) return;
     socketRef.current.emit('table:join', { tableId }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Gagal Duduk', res?.error || 'Tidak dapat mengambil kursi.');
+        Alert.alert(t('Gagal Duduk', 'Join Failed'), res?.error || t('Tidak dapat mengambil kursi.', 'Cannot take seat.'));
       } else if (res.table) {
         setTable(res.table);
       }
@@ -1359,7 +1359,7 @@ export default function GameTableScreen() {
     }
     socketRef.current.emit('table:add_bot', { tableId, botProfileId }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Gagal', res?.error || 'Gagal menambahkan bot.');
+        Alert.alert(t('Gagal', 'Failed'), res?.error || t('Gagal menambahkan bot.', 'Failed to add bot.'));
       } else if (res.table) {
         setTable(res.table);
       }
@@ -1372,7 +1372,7 @@ export default function GameTableScreen() {
     if (!socketRef.current || !tableId) return;
     socketRef.current.emit('table:start', { tableId }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Gagal Mulai', res?.error || 'Gagal memulai permainan.');
+        Alert.alert(t('Gagal Mulai', 'Start Failed'), res?.error || t('Gagal memulai permainan.', 'Failed to start game.'));
       } else if (res.table) {
         setTable(res.table);
       }
@@ -1386,7 +1386,7 @@ export default function GameTableScreen() {
     const newReady = !me?.is_ready;
     socketRef.current.emit('table:ready', { tableId, isReady: newReady }, (res: any) => {
       if (!res?.success) {
-        Alert.alert('Perhatian', res?.error || 'Gagal mengubah status siap.');
+        Alert.alert(t('Perhatian', 'Attention'), res?.error || t('Gagal mengubah status siap.', 'Failed to update ready status.'));
       }
     });
   };
@@ -1399,7 +1399,7 @@ export default function GameTableScreen() {
   // Chess Action: Move Piece
   const handleChessSquarePress = (row: number, col: number) => {
     if (!isMyTurn) {
-      Alert.alert('Perhatian', 'Bukan giliran Anda!');
+      Alert.alert(t('Perhatian', 'Attention'), t('Bukan giliran Anda!', 'Not your turn!'));
       return;
     }
     const piece = gameState?.board?.[row]?.[col];
@@ -1431,7 +1431,7 @@ export default function GameTableScreen() {
             },
             (res: any) => {
               if (!res?.success) {
-                Alert.alert('Langkah Gagal', res?.error || 'Langkah rokade (lokir) tidak sah.');
+                Alert.alert(t('Langkah Gagal', 'Move Failed'), res?.error || t('Langkah rokade (lokir) tidak sah.', 'Illegal castling move.'));
               }
             }
           );
@@ -1456,7 +1456,7 @@ export default function GameTableScreen() {
           },
           (res: any) => {
             if (!res?.success) {
-              Alert.alert('Langkah Gagal', res?.error || 'Langkah bidak tidak sah.');
+              Alert.alert(t('Langkah Gagal', 'Move Failed'), res?.error || t('Langkah bidak tidak sah.', 'Illegal piece move.'));
             }
           }
         );
@@ -1475,7 +1475,7 @@ export default function GameTableScreen() {
       { tableId, preferredColor, botDifficulty },
       (res: any) => {
         if (!res?.success) {
-          Alert.alert('Gagal', res?.error || 'Tidak dapat memperbarui pengaturan catur.');
+          Alert.alert(t('Gagal', 'Failed'), res?.error || t('Tidak dapat memperbarui pengaturan catur.', 'Cannot update chess settings.'));
         } else {
           fetchTableState();
         }
@@ -1486,7 +1486,7 @@ export default function GameTableScreen() {
   // Card Action: Remi Discard or Trick Play
   const handlePlayCardAction = (card: any) => {
     if (!isMyTurn) {
-      Alert.alert('Perhatian', 'Bukan giliran Anda!');
+      Alert.alert(t('Perhatian', 'Attention'), t('Bukan giliran Anda!', 'Not your turn!'));
       return;
     }
     if (!socketRef.current || !tableId) return;
@@ -1500,7 +1500,7 @@ export default function GameTableScreen() {
           payload: { suit: card.suit, rank: card.rank },
         },
         (res: any) => {
-          if (!res?.success) Alert.alert('Gagal', res?.error || 'Gagal membuang kartu.');
+          if (!res?.success) Alert.alert(t('Gagal', 'Failed'), res?.error || t('Gagal membuang kartu.', 'Failed to discard card.'));
         }
       );
     } else if (table.game_type === 'bridge' || table.game_type === 'truf') {
@@ -1513,7 +1513,7 @@ export default function GameTableScreen() {
           payload: { suit: card.suit, rank: card.rank },
         },
         (res: any) => {
-          if (!res?.success) Alert.alert('Gagal', res?.error || (isTrufBidding ? 'Gagal menawar kartu.' : 'Gagal memainkan kartu.'));
+          if (!res?.success) Alert.alert(t('Gagal', 'Failed'), res?.error || (isTrufBidding ? t('Gagal menawar kartu.', 'Failed to bid card.') : t('Gagal memainkan kartu.', 'Failed to play card.')));
         }
       );
     }
@@ -1530,7 +1530,7 @@ export default function GameTableScreen() {
         payload: { source },
       },
       (res: any) => {
-        if (!res?.success) Alert.alert('Gagal', res?.error || 'Gagal mengambil kartu.');
+        if (!res?.success) Alert.alert(t('Gagal', 'Failed'), res?.error || t('Gagal mengambil kartu.', 'Failed to draw card.'));
       }
     );
   };
@@ -1546,7 +1546,7 @@ export default function GameTableScreen() {
         payload: action === 'bet' ? { amount: 10 } : {},
       },
       (res: any) => {
-        if (!res?.success) Alert.alert('Gagal', res?.error || 'Aksi poker gagal.');
+        if (!res?.success) Alert.alert(t('Gagal', 'Failed'), res?.error || t('Aksi poker gagal.', 'Poker action failed.'));
       }
     );
   };
@@ -1556,7 +1556,7 @@ export default function GameTableScreen() {
   // Play Card Action
   const handleCardPress = (card: [number, number]) => {
     if (!gameState || gameState.currentTurn !== currentUserId) {
-      Alert.alert('Perhatian', 'Bukan giliran Anda!');
+      Alert.alert(t('Perhatian', 'Attention'), t('Bukan giliran Anda!', 'Not your turn!'));
       return;
     }
 
@@ -1565,7 +1565,7 @@ export default function GameTableScreen() {
     if (board.leftEnd === null || board.rightEnd === null) {
       const isLevel2 = table.game_type === 'gapleh' && (Number(table.config?.level) === 2 || Number(gameState.level) === 2);
       if (isLevel2 && ((card[0] === 6 && card[1] === 6) || (card[0] === 0 && card[1] === 0))) {
-        Alert.alert('Aturan Level 2', 'Kartu pembuka tidak boleh dibuka dengan Balak 6 (6-6) atau Balak 0 (0-0).');
+        Alert.alert(t('Aturan Level 2', 'Level 2 Rule'), t('Kartu pembuka tidak boleh dibuka dengan Balak 6 (6-6) atau Balak 0 (0-0).', 'Opening tile cannot be Double-6 (6-6) or Double-0 (0-0).'));
         return;
       }
       executePlayCard(card, 'left');
@@ -1585,7 +1585,7 @@ export default function GameTableScreen() {
     } else if (matchesRight) {
       executePlayCard(card, 'right');
     } else {
-      Alert.alert('Tidak Cocok', 'Kartu ini tidak bisa ditempel ke ujung meja.');
+      Alert.alert(t('Tidak Cocok', 'No Match'), t('Kartu ini tidak bisa ditempel ke ujung meja.', 'This tile cannot be placed on either end of the board.'));
     }
   };
 
@@ -1603,7 +1603,7 @@ export default function GameTableScreen() {
       },
       (res: any) => {
         if (!res?.success) {
-          Alert.alert('Langkah Gagal', res?.error || 'Langkah tidak sah.');
+          Alert.alert(t('Langkah Gagal', 'Move Failed'), res?.error || t('Langkah tidak sah.', 'Illegal move.'));
         }
       }
     );
@@ -1621,7 +1621,7 @@ export default function GameTableScreen() {
       },
       (res: any) => {
         if (!res?.success) {
-          Alert.alert('Gagal Pass', res?.error || 'Tidak bisa pass.');
+          Alert.alert(t('Gagal Pass', 'Pass Failed'), res?.error || t('Tidak bisa pass.', 'Cannot pass.'));
         }
       }
     );
@@ -1686,11 +1686,11 @@ export default function GameTableScreen() {
       }
     } else {
       Alert.alert(
-        'Tinggalkan Meja',
-        'Apakah Anda yakin ingin meninggalkan meja ini?',
+        t('Tinggalkan Meja', 'Leave Table'),
+        t('Apakah Anda yakin ingin meninggalkan meja ini?', 'Are you sure you want to leave this table?'),
         [
-          { text: 'Batal', style: 'cancel' },
-          { text: 'Tinggalkan', style: 'destructive', onPress: doLeave },
+          { text: t('Batal', 'Cancel'), style: 'cancel' },
+          { text: t('Tinggalkan', 'Leave'), style: 'destructive', onPress: doLeave },
         ]
       );
     }
@@ -1700,7 +1700,7 @@ export default function GameTableScreen() {
     return (
       <View style={[styles.container, styles.center]}>
         <ActivityIndicator size="large" color={coffee.accent} />
-        <Text style={styles.loadingText}>Memasuki Meja Warkop...</Text>
+        <Text style={styles.loadingText}>{t('Memasuki Meja Warkop...', 'Entering Warkop Table...')}</Text>
       </View>
     );
   }
@@ -1773,7 +1773,7 @@ export default function GameTableScreen() {
             {!myPlayer && table.players?.length < table.max_players && (
               <TouchableOpacity style={styles.startBtn} onPress={handleTakeSeat}>
                 <Ionicons name="enter-outline" size={16} color={coffee.buttonText} />
-                <Text style={styles.startBtnText}>🪑 Ambil Kursi Meja Ini</Text>
+                <Text style={styles.startBtnText}>{t('🪑 Ambil Kursi Meja Ini', '🪑 Take a Seat')}</Text>
               </TouchableOpacity>
             )}
 
@@ -1781,7 +1781,7 @@ export default function GameTableScreen() {
             {(isHost || Boolean(myPlayer)) && table.players?.length < table.max_players && (
               <TouchableOpacity style={styles.addBotBtn} onPress={() => handleAddBot()}>
                 <Ionicons name="hardware-chip-outline" size={16} color={coffee.accent} />
-                <Text style={styles.addBotBtnText}>+ Tambah Bot</Text>
+                <Text style={styles.addBotBtnText}>{t('+ Tambah Bot', '+ Add Bot')}</Text>
               </TouchableOpacity>
             )}
 
@@ -1802,7 +1802,7 @@ export default function GameTableScreen() {
                     myPlayer.is_ready && styles.readyBtnTextActive,
                   ]}
                 >
-                  {myPlayer.is_ready ? 'Sudah Siap' : 'Tandai Siap'}
+                  {myPlayer.is_ready ? t('Sudah Siap', 'Ready') : t('Tandai Siap', 'Mark Ready')}
                 </Text>
               </TouchableOpacity>
             )}
@@ -1814,7 +1814,7 @@ export default function GameTableScreen() {
                 onPress={handleStartGame}
               >
                 <Ionicons name="play" size={16} color={coffee.buttonText} />
-                <Text style={styles.startBtnText}>Mulai Main 🎮</Text>
+                <Text style={styles.startBtnText}>{t('Mulai Main 🎮', 'Start Game 🎮')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -1885,13 +1885,13 @@ export default function GameTableScreen() {
                 );
               })()}
               <Text style={styles.seatName} numberOfLines={1}>
-                {player.display_name} {isMe ? '(Anda)' : ''} {player.user_id === table.host_id ? '👑' : ''}
+                {player.display_name} {isMe ? t('(Anda)', '(You)') : ''} {player.user_id === table.host_id ? '👑' : ''}
               </Text>
               {isTeammate && (
-                <Text style={{ color: '#60a5fa', fontSize: 9, fontWeight: '800' }}>Rekan 🤝</Text>
+                <Text style={{ color: '#60a5fa', fontSize: 9, fontWeight: '800' }}>{t('Rekan 🤝', 'Partner 🤝')}</Text>
               )}
               {isOpponent && (
-                <Text style={{ color: '#fb923c', fontSize: 9, fontWeight: '700' }}>Lawan 🎯</Text>
+                <Text style={{ color: '#fb923c', fontSize: 9, fontWeight: '700' }}>{t('Lawan 🎯', 'Opponent 🎯')}</Text>
               )}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Text style={styles.cardCountText}>
@@ -1925,48 +1925,48 @@ export default function GameTableScreen() {
                       : '🃏';
 
                     if (!isPlaying) {
-                      return `${baseIcon} ${player.is_bot ? 'Bot Siap' : player.is_ready ? 'Siap' : 'Menunggu'}`;
+                      return `${baseIcon} ${player.is_bot ? t('Bot Siap', 'Bot Ready') : player.is_ready ? t('Siap', 'Ready') : t('Menunggu', 'Waiting')}`;
                     }
 
                     if (isMonopoly) {
                       const mState = gameState?.players?.[player.user_id];
                       const money = mState?.money !== undefined ? mState.money : 1500;
                       const props = mState?.properties?.length || 0;
-                      return `${baseIcon} Rp ${money} • ${props} Aset`;
+                      return `${baseIcon} Rp ${money} • ${props} ${t('Aset', 'Assets')}`;
                     }
 
                     if (isCatur) {
-                      const colorText = gameState?.whitePlayerId === player.user_id ? 'Putih ⚪' : 'Hitam ⚫';
+                      const colorText = gameState?.whitePlayerId === player.user_id ? t('Putih ⚪', 'White ⚪') : t('Hitam ⚫', 'Black ⚫');
                       return `${baseIcon} ${colorText}`;
                     }
 
                     if (isSnakeLadder) {
                       const pos = gameState?.players?.[player.user_id]?.position ?? 1;
-                      return `${baseIcon} Kotak ${pos}`;
+                      return `${baseIcon} ${t('Kotak', 'Square')} ${pos}`;
                     }
 
                     if (isLudo) {
-                      return `${baseIcon} Pion Ludo`;
+                      return `${baseIcon} ${t('Pion Ludo', 'Ludo Pawn')}`;
                     }
 
                     if (isKarambol) {
                       const score = gameState?.scores?.[player.user_id] ?? 0;
-                      return `${baseIcon} Skor ${score}`;
+                      return `${baseIcon} ${t('Skor', 'Score')} ${score}`;
                     }
 
                     if (isGapleh) {
-                      return `${baseIcon} ${cardCount} balak`;
+                      return `${baseIcon} ${cardCount} ${t('balak', 'tiles')}`;
                     }
 
                     if (table.game_type === 'truf' && gameState?.phase !== 'bidding') {
-                      return `${baseIcon} ${cardCount} kartu • 🏆 ${gameState?.tricksWon?.[player.user_id] || 0}${gameState?.bids?.[player.user_id]?.target !== undefined ? `/${gameState.bids[player.user_id].target}` : ''}`;
+                      return `${baseIcon} ${cardCount} ${t('kartu', 'cards')} • 🏆 ${gameState?.tricksWon?.[player.user_id] || 0}${gameState?.bids?.[player.user_id]?.target !== undefined ? `/${gameState.bids[player.user_id].target}` : ''}`;
                     }
 
-                    return `${baseIcon} ${cardCount} kartu`;
+                    return `${baseIcon} ${cardCount} ${t('kartu', 'cards')}`;
                   })()}
                 </Text>
               </View>
-              {isTurn && <Text style={styles.turnIndicatorBadge}>Gilirannya</Text>}
+              {isTurn && <Text style={styles.turnIndicatorBadge}>{t('Gilirannya', 'Turn')}</Text>}
             </View>
           );
         })}
@@ -1987,9 +1987,9 @@ export default function GameTableScreen() {
             <View style={[styles.seatAvatar, { backgroundColor: 'transparent', borderWidth: 1, borderColor: coffee.border, borderStyle: 'dashed' }]}>
               <Text style={{ fontSize: 16, color: coffee.muted }}>＋</Text>
             </View>
-            <Text style={[styles.seatName, { color: coffee.muted }]}>Kosong</Text>
+            <Text style={[styles.seatName, { color: coffee.muted }]}>{t('Kosong', 'Empty')}</Text>
             <Text style={{ fontSize: 10, color: coffee.accent, fontWeight: 'bold' }}>
-              {myPlayer ? '+ Tambah Bot' : '+ Duduk'}
+              {myPlayer ? t('+ Tambah Bot', '+ Add Bot') : t('+ Duduk', '+ Sit')}
             </Text>
           </TouchableOpacity>
         ))}
@@ -2080,25 +2080,25 @@ export default function GameTableScreen() {
                     }}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Text style={{ color: '#93c5fd', fontWeight: '900', fontSize: 11 }}>TIM A:</Text>
+                      <Text style={{ color: '#93c5fd', fontWeight: '900', fontSize: 11 }}>{t('TIM A:', 'TEAM A:')}</Text>
                       <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>
                         {gameState?.ruleset === 'tournament'
                           ? `${gameState?.matchScores?.A ?? 0} / ${gameState?.targetScore ?? 250}`
-                          : `${gameState?.matchScores?.A ?? 0} Poin`}
+                          : `${gameState?.matchScores?.A ?? 0} ${t('Poin', 'Pts')}`}
                       </Text>
                     </View>
                     <Text style={{ color: coffee.secondary, fontSize: 10 }}>VS</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Text style={{ color: '#fdba74', fontWeight: '900', fontSize: 11 }}>TIM B:</Text>
+                      <Text style={{ color: '#fdba74', fontWeight: '900', fontSize: 11 }}>{t('TIM B:', 'TEAM B:')}</Text>
                       <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>
                         {gameState?.ruleset === 'tournament'
                           ? `${gameState?.matchScores?.B ?? 0} / ${gameState?.targetScore ?? 250}`
-                          : `${gameState?.matchScores?.B ?? 0} Poin`}
+                          : `${gameState?.matchScores?.B ?? 0} ${t('Poin', 'Pts')}`}
                       </Text>
                     </View>
                     <View style={{ backgroundColor: coffee.raised, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
                       <Text style={{ color: coffee.accent, fontSize: 9, fontWeight: '800' }}>
-                        {gameState?.ruleset === 'tournament' ? '🏆 Turnamen' : '🏘️ Kampung'}
+                        {gameState?.ruleset === 'tournament' ? t('🏆 Turnamen', '🏆 Tournament') : t('🏘️ Kampung', '🏘️ Village')}
                       </Text>
                     </View>
                   </View>
@@ -2108,7 +2108,7 @@ export default function GameTableScreen() {
                 {/* Left End Open Pip Indicator */}
                 {gameState.board.leftEnd !== null && (
                   <View style={styles.endPipBadge}>
-                    <Text style={styles.endPipLabel}>KIRI</Text>
+                    <Text style={styles.endPipLabel}>{t('KIRI', 'LEFT')}</Text>
                     <Text style={styles.endPipValue}>{gameState.board.leftEnd}</Text>
                   </View>
                 )}
@@ -2123,8 +2123,8 @@ export default function GameTableScreen() {
                     <View style={styles.emptyBoardNotice}>
                       <Text style={styles.emptyBoardText}>
                         {isMyTurn
-                          ? 'Giliran Anda membuka kartu pertama di meja!'
-                          : 'Menunggu pembukaan kartu pertama...'}
+                          ? t('Giliran Anda membuka kartu pertama di meja!', 'Your turn to play the first tile on the table!')
+                          : t('Menunggu pembukaan kartu pertama...', 'Waiting for the opening tile...')}
                       </Text>
                     </View>
                   ) : (
@@ -2142,7 +2142,7 @@ export default function GameTableScreen() {
                 {/* Right End Open Pip Indicator */}
                 {gameState.board.rightEnd !== null && (
                   <View style={styles.endPipBadge}>
-                    <Text style={styles.endPipLabel}>KANAN</Text>
+                    <Text style={styles.endPipLabel}>{t('KANAN', 'RIGHT')}</Text>
                     <Text style={styles.endPipValue}>{gameState.board.rightEnd}</Text>
                   </View>
                 )}
@@ -2155,7 +2155,7 @@ export default function GameTableScreen() {
                 <View style={{ width: '100%', maxWidth: 360, gap: 6, marginBottom: 8 }}>
                   {/* Row 1: User Color Selector */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#241a12', padding: 8, borderRadius: 10, borderWidth: 1, borderColor: coffee.border }}>
-                    <Text style={{ color: coffee.secondary, fontSize: 11, fontWeight: '700' }}>Warna Bidak:</Text>
+                    <Text style={{ color: coffee.secondary, fontSize: 11, fontWeight: '700' }}>{t('Warna Bidak:', 'Piece Color:')}</Text>
                     <View style={{ flexDirection: 'row', gap: 6 }}>
                       <TouchableOpacity
                         style={{
@@ -2169,7 +2169,7 @@ export default function GameTableScreen() {
                         onPress={() => handleChangeCaturSetting('white', (table.config?.botDifficulty || gameState?.botDifficulty || 'medium') as any)}
                       >
                         <Text style={{ color: gameState?.whitePlayerId === currentUserId ? coffee.buttonText : coffee.text, fontSize: 11, fontWeight: '800' }}>
-                          ⚪ Putih (Dulu)
+                          {t('⚪ Putih (Dulu)', '⚪ White (First)')}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -2184,7 +2184,7 @@ export default function GameTableScreen() {
                         onPress={() => handleChangeCaturSetting('black', (table.config?.botDifficulty || gameState?.botDifficulty || 'medium') as any)}
                       >
                         <Text style={{ color: gameState?.blackPlayerId === currentUserId ? coffee.buttonText : coffee.text, fontSize: 11, fontWeight: '800' }}>
-                          ⚫ Hitam
+                          {t('⚫ Hitam', '⚫ Black')}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -2199,7 +2199,7 @@ export default function GameTableScreen() {
                         onPress={() => handleChangeCaturSetting('random', (table.config?.botDifficulty || gameState?.botDifficulty || 'medium') as any)}
                       >
                         <Text style={{ color: coffee.text, fontSize: 11, fontWeight: '700' }}>
-                          🎲 Acak
+                          {t('🎲 Acak', '🎲 Random')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -2207,11 +2207,11 @@ export default function GameTableScreen() {
 
                   {/* Row 2: Bot Level & Flip Board */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#241a12', padding: 8, borderRadius: 10, borderWidth: 1, borderColor: coffee.border }}>
-                    <Text style={{ color: coffee.secondary, fontSize: 11, fontWeight: '700' }}>Level Bot:</Text>
+                    <Text style={{ color: coffee.secondary, fontSize: 11, fontWeight: '700' }}>{t('Level Bot:', 'Bot Level:')}</Text>
                     <View style={{ flexDirection: 'row', gap: 4 }}>
                       {(['easy', 'medium', 'hard'] as const).map((diff) => {
                         const isCurrent = (table.config?.botDifficulty || gameState?.botDifficulty || 'medium') === diff;
-                        const label = diff === 'easy' ? '🌱 Pemula' : diff === 'medium' ? '⚔️ Menengah' : '👑 Master';
+                        const label = diff === 'easy' ? t('🌱 Pemula', '🌱 Beginner') : diff === 'medium' ? t('⚔️ Menengah', '⚔️ Medium') : t('👑 Master', '👑 Master');
                         const currentColor = gameState?.whitePlayerId === currentUserId ? 'white' : 'black';
                         return (
                           <TouchableOpacity
@@ -2237,7 +2237,7 @@ export default function GameTableScreen() {
                       style={{ backgroundColor: '#382619', paddingHorizontal: 6, paddingVertical: 4, borderRadius: 6 }}
                       onPress={() => setFlipChessBoard((f) => !f)}
                     >
-                      <Text style={{ color: coffee.accent, fontSize: 10, fontWeight: '700' }}>🔄 Balik</Text>
+                      <Text style={{ color: coffee.accent, fontSize: 10, fontWeight: '700' }}>{t('🔄 Balik', '🔄 Flip')}</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -2947,9 +2947,9 @@ export default function GameTableScreen() {
               <Text style={{ fontSize: 38, marginBottom: 8 }}>
                 {getGameReadySymbol(table.game_type)}
               </Text>
-              <Text style={styles.idleTableTitle}>Meja {table.game_type?.toUpperCase()} Siap Digelar</Text>
+              <Text style={styles.idleTableTitle}>{t('Meja', 'Table')} {table.game_type?.toUpperCase()} {t('Siap Digelar', 'Ready')}</Text>
               <Text style={styles.idleTableSub}>
-                Tarik kursi warkop, nikmati kopi hangat, dan bersiap mulai bertanding!
+                {t('Tarik kursi warkop, nikmati kopi hangat, dan bersiap mulai bertanding!', 'Pull up a Warkop seat, enjoy warm coffee, and get ready to play!')}
               </Text>
             </View>
           )}
@@ -2977,7 +2977,7 @@ export default function GameTableScreen() {
             disabled={!gameState?.canPass}
           >
             <Ionicons name="play-forward" size={16} color={coffee.buttonText} />
-            <Text style={styles.passBtnText}>Lewat (Pass)</Text>
+            <Text style={styles.passBtnText}>{t('Lewat (Pass)', 'Pass')}</Text>
           </TouchableOpacity>
         )}
 
@@ -3000,8 +3000,8 @@ export default function GameTableScreen() {
           <View style={{ backgroundColor: '#26150c', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: coffee.accent, marginVertical: 4, alignItems: 'center' }}>
             <Text style={{ color: coffee.accent, fontWeight: 'bold', fontSize: 12 }}>
               {gameState?.phase === 'bidding'
-                ? '🎯 Giliran Anda! Pilih 1 kartu di bawah untuk menentukan Target & Bunga Truf.'
-                : '🃏 Giliran Anda! Mainkan kartu yang sesuai dengan bunga pembuka.'}
+                ? t('🎯 Giliran Anda! Pilih 1 kartu di bawah untuk menentukan Target & Bunga Truf.', '🎯 Your turn! Pick 1 card below to set Target & Trump Suit.')
+                : t('🃏 Giliran Anda! Mainkan kartu yang sesuai dengan bunga pembuka.', '🃏 Your turn! Play a card matching the leading suit.')}
             </Text>
           </View>
         )}
@@ -3014,7 +3014,7 @@ export default function GameTableScreen() {
                 style={[styles.passBtn, { backgroundColor: '#4f46e5' }]}
                 onPress={handleUnoDraw}
               >
-                <Text style={styles.passBtnText}>Ambil (+1) 🂠</Text>
+                <Text style={styles.passBtnText}>{t('Ambil (+1) 🂠', 'Draw (+1) 🂠')}</Text>
               </TouchableOpacity>
             )}
 
@@ -3026,7 +3026,7 @@ export default function GameTableScreen() {
               onPress={handleUnoShout}
             >
               <Text style={[styles.passBtnText, { fontWeight: '900' }]}>
-                {gameState?.hasCalledUno ? '✅ SUDAH UNO' : 'TERIAK UNO! 📢'}
+                {gameState?.hasCalledUno ? t('✅ SUDAH UNO', '✅ CALLED UNO') : t('TERIAK UNO! 📢', 'SHOUT UNO! 📢')}
               </Text>
             </TouchableOpacity>
 
@@ -3039,7 +3039,7 @@ export default function GameTableScreen() {
                   if (target) handleCatchUno(target.user_id);
                 }}
               >
-                <Text style={[styles.passBtnText, { fontWeight: '800' }]}>🚨 Tangkap UNO!</Text>
+                <Text style={[styles.passBtnText, { fontWeight: '800' }]}>{t('🚨 Tangkap UNO!', '🚨 Catch UNO!')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -3057,7 +3057,7 @@ export default function GameTableScreen() {
             disabled={!isMyTurn}
           >
             <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 13 }]}>
-              {isMyTurn ? '🎲 LEMPAR DADU!' : 'Menunggu Giliran ⏳'}
+              {isMyTurn ? t('🎲 LEMPAR DADU!', '🎲 ROLL DICE!') : t('Menunggu Giliran ⏳', 'Waiting for Turn ⏳')}
             </Text>
           </TouchableOpacity>
         )}
@@ -3070,7 +3070,7 @@ export default function GameTableScreen() {
                 style={[styles.passBtn, { backgroundColor: '#d97706', minWidth: 120 }]}
                 onPress={handleMonopolyRoll}
               >
-                <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 12 }]}>🎲 LEMPAR DADU!</Text>
+                <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 12 }]}>{t('🎲 LEMPAR DADU!', '🎲 ROLL DICE!')}</Text>
               </TouchableOpacity>
             )}
 
@@ -3081,14 +3081,14 @@ export default function GameTableScreen() {
                   onPress={handleMonopolyBuyProperty}
                 >
                   <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 11 }]}>
-                    💰 Beli (Rp {gameState.pendingAction.amount})
+                    {t('💰 Beli', '💰 Buy')} (Rp {gameState.pendingAction.amount})
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.passBtn, { backgroundColor: '#b91c1c', minWidth: 80 }]}
                   onPress={handleMonopolySkipBuy}
                 >
-                  <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 11 }]}>❌ Lewat</Text>
+                  <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 11 }]}>{t('❌ Lewat', '❌ Skip')}</Text>
                 </TouchableOpacity>
               </>
             )}
@@ -3098,7 +3098,7 @@ export default function GameTableScreen() {
                 style={[styles.passBtn, { backgroundColor: '#2563eb', minWidth: 120 }]}
                 onPress={handleMonopolyEndTurn}
               >
-                <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 12 }]}>✅ Selesai Giliran</Text>
+                <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 12 }]}>{t('✅ Selesai Giliran', '✅ End Turn')}</Text>
               </TouchableOpacity>
             )}
 
@@ -3107,7 +3107,7 @@ export default function GameTableScreen() {
                 style={[styles.passBtn, { backgroundColor: '#7c3aed', minWidth: 120 }]}
                 onPress={handleMonopolyPayJailFine}
               >
-                <Text style={[styles.passBtnText, { fontWeight: '800', fontSize: 11 }]}>🔓 Denda (Rp 50)</Text>
+                <Text style={[styles.passBtnText, { fontWeight: '800', fontSize: 11 }]}>{t('🔓 Denda (Rp 50)', '🔓 Fine (Rp 50)')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -3122,7 +3122,7 @@ export default function GameTableScreen() {
                   style={[styles.passBtn, { backgroundColor: '#b91c1c', minWidth: 90 }]}
                   onPress={() => handlePokemonAttack(false)}
                 >
-                  <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 12 }]}>🗡️ Serang</Text>
+                  <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 12 }]}>{t('🗡️ Serang', '🗡️ Attack')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -3130,7 +3130,7 @@ export default function GameTableScreen() {
                   onPress={() => handlePokemonAttack(true)}
                 >
                   <Text style={[styles.passBtnText, { fontWeight: '900', fontSize: 12 }]}>
-                    ✨ Jurus Elemen
+                    {t('✨ Jurus Elemen', '✨ Elemental Skill')}
                   </Text>
                 </TouchableOpacity>
 
@@ -3152,7 +3152,7 @@ export default function GameTableScreen() {
             ) : (
               <View style={{ paddingHorizontal: 10, paddingVertical: 4 }}>
                 <Text style={{ fontSize: 11, color: coffee.muted, fontStyle: 'italic' }}>
-                  ⏳ Giliran pelatih lawan...
+                  {t('⏳ Giliran pelatih lawan...', '⏳ Opponent trainer\'s turn...')}
                 </Text>
               </View>
             )}
@@ -3163,17 +3163,17 @@ export default function GameTableScreen() {
           <TouchableOpacity
             style={[styles.passBtn, { backgroundColor: '#7f1d1d' }]}
             onPress={() => {
-              Alert.alert('Menyerah', 'Apakah Anda yakin ingin menyerah?', [
-                { text: 'Batal', style: 'cancel' },
+              Alert.alert(t('Menyerah', 'Resign'), t('Apakah Anda yakin ingin menyerah?', 'Are you sure you want to resign?'), [
+                { text: t('Batal', 'Cancel'), style: 'cancel' },
                 {
-                  text: 'Ya, Menyerah',
+                  text: t('Ya, Menyerah', 'Yes, Resign'),
                   style: 'destructive',
                   onPress: () => socketRef.current?.emit('game:action', { tableId, action: 'resign', payload: {} }),
                 },
               ]);
             }}
           >
-            <Text style={styles.passBtnText}>Menyerah 🏳️</Text>
+            <Text style={styles.passBtnText}>{t('Menyerah 🏳️', 'Resign 🏳️')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -3185,22 +3185,22 @@ export default function GameTableScreen() {
           <View style={styles.handHeaderRow}>
             <Text style={styles.handSectionTitle}>
               {table.game_type === 'catur'
-                ? `Papan Catur: Anda ${gameState?.whitePlayerId === currentUserId ? 'Putih ⚪ (Jalan Duluan)' : 'Hitam ⚫'}`
+                ? `${t('Papan Catur: Anda', 'Chess Board: You')} ${gameState?.whitePlayerId === currentUserId ? t('Putih ⚪ (Jalan Duluan)', 'White ⚪ (First Move)') : t('Hitam ⚫', 'Black ⚫')}`
                 : table.game_type === 'uno'
-                ? `Kartu UNO Anda (${myCards.length})`
+                ? `${t('Kartu UNO Anda', 'Your UNO Cards')} (${myCards.length})`
                 : table.game_type === 'snake_ladder'
-                ? `Posisi Pion Anda: Kotak ${gameState?.players?.[currentUserId]?.position ?? 1} / 100`
+                ? `${t('Posisi Pion Anda: Kotak', 'Your Pawn Position: Square')} ${gameState?.players?.[currentUserId]?.position ?? 1} / 100`
                 : table.game_type === 'monopoly'
-                ? `Aset Monopoli Anda (Saldo: Rp ${gameState?.players?.[currentUserId]?.money ?? 0})`
+                ? `${t('Aset Monopoli Anda (Saldo:', 'Your Monopoly Assets (Balance:')} Rp ${gameState?.players?.[currentUserId]?.money ?? 0})`
                 : table.game_type === 'pokemon'
-                ? `Monster Anda: Klik Cadangan untuk Bertukar (${gameState?.players?.[currentUserId]?.team?.filter((m: any) => !m.isFainted).length ?? 0}/3 Siap)`
+                ? `${t('Monster Anda: Klik Cadangan untuk Bertukar', 'Your Monsters: Tap Bench to Switch')} (${gameState?.players?.[currentUserId]?.team?.filter((m: any) => !m.isFainted).length ?? 0}/3 ${t('Siap', 'Ready')})`
                 : table.game_type === 'truf' && gameState?.phase === 'bidding'
-                ? `Pilih 1 Kartu untuk Bid Target (${myCards.length} Kartu)`
-                : `Kartu di Tangan Anda (${table.game_type === 'gapleh' ? myHand.length : myCards.length})`}
+                ? `${t('Pilih 1 Kartu untuk Bid Target', 'Pick 1 Card to Bid Target')} (${myCards.length} ${t('Kartu', 'Cards')})`
+                : `${t('Kartu di Tangan Anda', 'Cards in Your Hand')} (${table.game_type === 'gapleh' ? myHand.length : myCards.length})`}
             </Text>
             {isMyTurn && (
               <View style={styles.turnPulseBanner}>
-                <Text style={styles.turnPulseText}>✨ GILIRAN ANDA</Text>
+                <Text style={styles.turnPulseText}>{t('✨ GILIRAN ANDA', '✨ YOUR TURN')}</Text>
               </View>
             )}
           </View>
@@ -3400,9 +3400,9 @@ export default function GameTableScreen() {
       <Modal visible={!!pendingCard} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Pilih Ujung Meja</Text>
+            <Text style={styles.modalTitle}>{t('Pilih Ujung Meja', 'Choose Table End')}</Text>
             <Text style={styles.modalSub}>
-              Kartu ini cocok ditempel di ujung Kiri atau Kanan:
+              {t('Kartu ini cocok ditempel di ujung Kiri atau Kanan:', 'This tile fits on either the Left or Right end:')}
             </Text>
 
             <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
@@ -3411,14 +3411,14 @@ export default function GameTableScreen() {
                 onPress={() => pendingCard && executePlayCard(pendingCard, 'left')}
               >
                 <Ionicons name="arrow-back" size={18} color={coffee.buttonText} />
-                <Text style={styles.sideChoiceBtnText}>Tempel Kiri</Text>
+                <Text style={styles.sideChoiceBtnText}>{t('Tempel Kiri', 'Place Left')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.sideChoiceBtn}
                 onPress={() => pendingCard && executePlayCard(pendingCard, 'right')}
               >
-                <Text style={styles.sideChoiceBtnText}>Tempel Kanan</Text>
+                <Text style={styles.sideChoiceBtnText}>{t('Tempel Kanan', 'Place Right')}</Text>
                 <Ionicons name="arrow-forward" size={18} color={coffee.buttonText} />
               </TouchableOpacity>
             </View>
@@ -3427,7 +3427,7 @@ export default function GameTableScreen() {
               style={styles.cancelChoiceBtn}
               onPress={() => setPendingCard(null)}
             >
-              <Text style={{ color: coffee.secondary, fontSize: 13 }}>Batal</Text>
+              <Text style={{ color: coffee.secondary, fontSize: 13 }}>{t('Batal', 'Cancel')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -3438,9 +3438,9 @@ export default function GameTableScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={{ fontSize: 36, textAlign: 'center', marginBottom: 4 }}>🌈</Text>
-            <Text style={[styles.modalTitle, { textAlign: 'center' }]}>Pilih Warna Kartu Wild</Text>
+            <Text style={[styles.modalTitle, { textAlign: 'center' }]}>{t('Pilih Warna Kartu Wild', 'Choose Wild Card Color')}</Text>
             <Text style={[styles.modalSub, { textAlign: 'center', marginTop: 4 }]}>
-              Tentukan warna aktif yang harus dimainkan pemain berikutnya:
+              {t('Tentukan warna aktif yang harus dimainkan pemain berikutnya:', 'Select the active color for the next player:')}
             </Text>
 
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16, justifyContent: 'center' }}>
@@ -3478,7 +3478,7 @@ export default function GameTableScreen() {
               style={[styles.cancelChoiceBtn, { marginTop: 16 }]}
               onPress={() => setWildPickerCard(null)}
             >
-              <Text style={{ color: coffee.secondary, fontSize: 13, textAlign: 'center' }}>Batal</Text>
+              <Text style={{ color: coffee.secondary, fontSize: 13, textAlign: 'center' }}>{t('Batal', 'Cancel')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -3490,9 +3490,9 @@ export default function GameTableScreen() {
           <View style={[styles.modalCard, { maxWidth: 420 }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <View>
-                <Text style={styles.modalTitle}>Pilih Karakter Bot 🤖</Text>
+                <Text style={styles.modalTitle}>{t('Pilih Karakter Bot 🤖', 'Select Bot Character 🤖')}</Text>
                 <Text style={{ color: coffee.secondary, fontSize: 11, marginTop: 2 }}>
-                  Gapleh Rame (Level 2) — Pilih lawan tanding
+                  {t('Gapleh Rame (Level 2) — Pilih lawan tanding', 'Full Gapleh (Level 2) — Choose opponent')}
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setBotPickerVisible(false)}>
@@ -3547,13 +3547,13 @@ export default function GameTableScreen() {
                 style={{ flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: '#2a1e15', borderWidth: 1, borderColor: coffee.border, alignItems: 'center' }}
                 onPress={() => handleAddBot()}
               >
-                <Text style={{ color: coffee.text, fontSize: 12, fontWeight: '700' }}>🎲 Bot Acak</Text>
+                <Text style={{ color: coffee.text, fontSize: 12, fontWeight: '700' }}>{t('🎲 Bot Acak', '🎲 Random Bot')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={{ flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: coffee.surface, alignItems: 'center' }}
                 onPress={() => setBotPickerVisible(false)}
               >
-                <Text style={{ color: coffee.secondary, fontSize: 12, fontWeight: '700' }}>Batal</Text>
+                <Text style={{ color: coffee.secondary, fontSize: 12, fontWeight: '700' }}>{t('Batal', 'Cancel')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -3640,11 +3640,11 @@ export default function GameTableScreen() {
                     alignItems: 'center',
                   }}
                 >
-                  <Text style={{ color: '#93c5fd', fontSize: 11, fontWeight: '900' }}>TIM A</Text>
+                  <Text style={{ color: '#93c5fd', fontSize: 11, fontWeight: '900' }}>{t('TIM A', 'TEAM A')}</Text>
                   <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '900' }}>
-                    {gameResult.teamPips.A} Mata
+                    {gameResult.teamPips.A} {t('Mata', 'Pips')}
                   </Text>
-                  <Text style={{ color: '#bfdbfe', fontSize: 10 }}>Total Sisa Kartu</Text>
+                  <Text style={{ color: '#bfdbfe', fontSize: 10 }}>{t('Total Sisa Kartu', 'Total Remaining Pips')}</Text>
                 </View>
                 <View
                   style={{
@@ -3655,11 +3655,11 @@ export default function GameTableScreen() {
                     alignItems: 'center',
                   }}
                 >
-                  <Text style={{ color: '#fdba74', fontSize: 11, fontWeight: '900' }}>TIM B</Text>
+                  <Text style={{ color: '#fdba74', fontSize: 11, fontWeight: '900' }}>{t('TIM B', 'TEAM B')}</Text>
                   <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '900' }}>
-                    {gameResult.teamPips.B} Mata
+                    {gameResult.teamPips.B} {t('Mata', 'Pips')}
                   </Text>
-                  <Text style={{ color: '#fed7aa', fontSize: 10 }}>Total Sisa Kartu</Text>
+                  <Text style={{ color: '#fed7aa', fontSize: 10 }}>{t('Total Sisa Kartu', 'Total Remaining Pips')}</Text>
                 </View>
               </View>
             )}
@@ -3667,18 +3667,18 @@ export default function GameTableScreen() {
             {/* Scores & Individual Pips Breakdown */}
             {gameResult?.scores && (
               <View style={styles.scoresListContainer}>
-                <Text style={styles.scoresListTitle}>Rincian Sisa Mata Batu Pemain:</Text>
+                <Text style={styles.scoresListTitle}>{t('Rincian Sisa Mata Batu Pemain:', 'Remaining Player Pips Breakdown:')}</Text>
                 {Object.entries(gameResult.scores).map(([uid, pips]) => {
                   const p = table.players?.find((pl: any) => pl.user_id === uid);
                   const isWinner = gameResult.winners?.includes(uid);
                   const isPartnership = table.game_type === 'gapleh' && (table.config?.gaplehMode === 'partnership' || gameState?.gameMode === 'partnership');
-                  const teamLabel = isPartnership ? `[Tim ${p?.team || (p?.seat_number % 2 === 0 ? 'A' : 'B')}] ` : '';
+                  const teamLabel = isPartnership ? `[${t('Tim', 'Team')} ${p?.team || (p?.seat_number % 2 === 0 ? 'A' : 'B')}] ` : '';
                   return (
                     <View key={uid} style={styles.scoreRow}>
                       <Text style={[styles.scoreName, isWinner && { color: coffee.accent, fontWeight: '800' }]}>
-                        {teamLabel}{p?.display_name || uid} {isWinner ? '👑 Pemenang' : ''}
+                        {teamLabel}{p?.display_name || uid} {isWinner ? t('👑 Pemenang', '👑 Winner') : ''}
                       </Text>
-                      <Text style={styles.scorePips}>{pips as number} Mata</Text>
+                      <Text style={styles.scorePips}>{pips as number} {t('Mata', 'Pips')}</Text>
                     </View>
                   );
                 })}
@@ -3701,7 +3701,7 @@ export default function GameTableScreen() {
             >
               <Ionicons name="share-social-outline" size={18} color="#FFF" />
               <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '800' }}>
-                Bagikan Kemenangan ke Sosmed 📢
+                {t('Bagikan Kemenangan ke Sosmed 📢', 'Share Victory to Social Media 📢')}
               </Text>
             </TouchableOpacity>
 
@@ -3718,7 +3718,7 @@ export default function GameTableScreen() {
                 }
               }}
             >
-              <Text style={styles.playAgainBtnText}>Tutup & Siap Main Lagi</Text>
+              <Text style={styles.playAgainBtnText}>{t('Tutup & Siap Main Lagi', 'Close & Ready to Play Again')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -3753,7 +3753,7 @@ export default function GameTableScreen() {
         <View style={styles.chatModalOverlay}>
           <View style={styles.chatModalPanel}>
             <View style={styles.chatHeader}>
-              <Text style={styles.chatTitle}>Obrolan Meja ☕</Text>
+              <Text style={styles.chatTitle}>{t('Obrolan Meja ☕', 'Table Chat ☕')}</Text>
               <TouchableOpacity onPress={() => setChatVisible(false)}>
                 <Ionicons name="close" size={20} color={coffee.secondary} />
               </TouchableOpacity>
@@ -3762,7 +3762,7 @@ export default function GameTableScreen() {
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 10, gap: 8 }}>
               {chatMessages.length === 0 ? (
                 <Text style={{ color: coffee.muted, textAlign: 'center', marginTop: 20 }}>
-                  Belum ada percakapan di meja ini.
+                  {t('Belum ada percakapan di meja ini.', 'No messages at this table yet.')}
                 </Text>
               ) : (
                 chatMessages.map((m) => (
@@ -3804,7 +3804,7 @@ export default function GameTableScreen() {
                 style={styles.chatTextInput}
                 value={chatInput}
                 onChangeText={setChatInput}
-                placeholder="Kirim obrolan meja..."
+                placeholder={t('Kirim obrolan meja...', 'Send table chat...')}
                 placeholderTextColor={coffee.muted}
                 onSubmitEditing={sendChatMessage}
               />

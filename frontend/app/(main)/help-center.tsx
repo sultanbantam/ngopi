@@ -47,11 +47,13 @@ type TicketMessage = {
   };
 };
 
-const statusLabels: Record<TicketItem['status'], string> = {
-  open: 'Open',
-  in_progress: 'In Progress',
-  resolved: 'Resolved',
-  closed: 'Closed',
+const getStatusLabel = (status: TicketItem['status'], t: (idText: string, enText: string) => string) => {
+  switch (status) {
+    case 'open': return t('Terbuka', 'Open');
+    case 'in_progress': return t('Diproses', 'In Progress');
+    case 'resolved': return t('Selesai', 'Resolved');
+    case 'closed': return t('Ditutup', 'Closed');
+  }
 };
 
 const statusColors: Record<TicketItem['status'], string> = {
@@ -61,10 +63,10 @@ const statusColors: Record<TicketItem['status'], string> = {
   closed: coffee.secondary,
 };
 
-const formatDate = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+const formatDate = (iso: string, lang: 'id' | 'en') => new Date(iso).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
 export default function HelpCenterScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { width } = useWindowDimensions();
   const isCompact = width < 768;
   const [loading, setLoading] = useState(true);
@@ -282,14 +284,14 @@ export default function HelpCenterScreen() {
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Kembali ke Warung Kopi" onPress={() => router.replace('/(main)/warkop')} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 16, minHeight: 48 }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Kembali ke Warung Kopi', 'Back to Warung Kopi')} onPress={() => router.replace('/(main)/warkop')} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 16, minHeight: 48 }}>
         <Ionicons name="arrow-back" size={22} color={coffee.accent} />
-        <Text style={{ color: coffee.accent, fontWeight: '700' }}>Kembali ke Warung Kopi</Text>
+        <Text style={{ color: coffee.accent, fontWeight: '700' }}>{t('Kembali ke Warung Kopi', 'Back to Warung Kopi')}</Text>
       </TouchableOpacity>
       <View style={[styles.header, isCompact && styles.headerCompact]}>
         <View>
-          <Text style={styles.title}>Pusat Bantuan</Text>
-          <Text style={styles.subtitle}>NgopiCS AI dan tiket dukungan ekosistem</Text>
+          <Text style={styles.title}>{t('Pusat Bantuan', 'Help Center')}</Text>
+          <Text style={styles.subtitle}>{t('NgopiCS AI dan tiket dukungan ekosistem', 'NgopiCS AI and ecosystem support tickets')}</Text>
         </View>
         <View style={[styles.liveBadge, isCompact && styles.liveBadgeCompact]}>
           <Ionicons name="headset-outline" size={16} color={coffee.accent} />
@@ -299,7 +301,7 @@ export default function HelpCenterScreen() {
 
       <View style={[styles.contentGrid, isCompact && styles.contentGridCompact]}>
         <View style={[styles.platformPanel, isCompact && styles.platformPanelCompact]}>
-          <Text style={styles.sectionTitle}>Platform</Text>
+          <Text style={styles.sectionTitle}>{t('Platform', 'Platforms')}</Text>
           <FlatList
             data={platforms}
             horizontal={isCompact}
@@ -325,11 +327,11 @@ export default function HelpCenterScreen() {
           <View style={[styles.faqPanel, isCompact && styles.panelCompact]}>
             <View style={styles.faqHeaderRow}>
               <View>
-                <Text style={styles.sectionTitle}>Tutorial dan FAQ</Text>
-                <Text style={styles.faqSubtitle}>{selectedPlatform ? 'Panduan ' + selectedPlatform.display_name : 'Pilih platform'}</Text>
+                <Text style={styles.sectionTitle}>{t('Tutorial dan FAQ', 'Tutorials & FAQ')}</Text>
+                <Text style={styles.faqSubtitle}>{selectedPlatform ? t('Panduan ', 'Guide: ') + selectedPlatform.display_name : t('Pilih platform', 'Select a platform')}</Text>
               </View>
               <View style={styles.faqCountBadge}>
-                <Text style={styles.faqCountText}>{faqs.length} artikel</Text>
+                <Text style={styles.faqCountText}>{faqs.length} {t('artikel', 'articles')}</Text>
               </View>
             </View>
 
@@ -349,7 +351,7 @@ export default function HelpCenterScreen() {
                 );
               })
             ) : (
-              <Text style={styles.emptyText}>FAQ untuk platform ini belum tersedia.</Text>
+              <Text style={styles.emptyText}>{t('FAQ untuk platform ini belum tersedia.', 'FAQs for this platform are not available yet.')}</Text>
             )}
           </View>
 
@@ -360,23 +362,23 @@ export default function HelpCenterScreen() {
               style={styles.questionInput}
               value={question}
               onChangeText={setQuestion}
-              placeholder="Tulis pertanyaan atau keluhan"
+              placeholder={t('Tulis pertanyaan atau keluhan', 'Write your question or issue')}
               placeholderTextColor={coffee.muted}
               multiline
             />
             <View style={styles.actionRow}>
               <TouchableOpacity style={[styles.primaryButton, aiLoading && styles.buttonDisabled]} onPress={askAi} disabled={aiLoading || !question.trim()}>
                 <Ionicons name="sparkles-outline" size={16} color={coffee.text} />
-                <Text style={styles.primaryButtonText}>{aiLoading ? 'Memeriksa' : 'Tanya AI'}</Text>
+                <Text style={styles.primaryButtonText}>{aiLoading ? t('Memeriksa', 'Checking...') : t('Tanya AI', 'Ask AI')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.secondaryButton, saving && styles.buttonDisabled]} onPress={createTicket} disabled={saving || !question.trim()}>
                 <Ionicons name="ticket-outline" size={16} color={coffee.accent} />
-                <Text style={styles.secondaryButtonText}>{saving ? 'Membuat' : 'Buat Tiket'}</Text>
+                <Text style={styles.secondaryButtonText}>{saving ? t('Membuat', 'Creating...') : t('Buat Tiket', 'Create Ticket')}</Text>
               </TouchableOpacity>
             </View>
             {aiAnswer && (
               <View style={styles.answerBox}>
-                <Text style={styles.answerMeta}>Confidence {Math.round((aiAnswer.confidence || 0) * 100)}% {aiAnswer.suggest_ticket ? '- Disarankan tiket' : '- Terjawab FAQ'}</Text>
+                <Text style={styles.answerMeta}>{t('Kepercayaan', 'Confidence')} {Math.round((aiAnswer.confidence || 0) * 100)}% {aiAnswer.suggest_ticket ? t('- Disarankan tiket', '- Ticket recommended') : t('- Terjawab FAQ', '- Answered by FAQ')}</Text>
                 <Text style={styles.answerText}>{aiAnswer.answer}</Text>
               </View>
             )}
@@ -384,8 +386,8 @@ export default function HelpCenterScreen() {
 
           <View style={styles.ticketPanel}>
             <View style={styles.ticketHeaderRow}>
-              <Text style={styles.sectionTitle}>Tiket Saya</Text>
-              <Text style={styles.ticketCount}>{tickets.length} tiket</Text>
+              <Text style={styles.sectionTitle}>{t('Tiket Saya', 'My Tickets')}</Text>
+              <Text style={styles.ticketCount}>{tickets.length} {t('tiket', 'tickets')}</Text>
             </View>
             <FlatList
               horizontal
@@ -398,11 +400,11 @@ export default function HelpCenterScreen() {
                   <Text style={styles.ticketPlatform}>{item.platform.display_name}</Text>
                   <Text style={styles.ticketTitle} numberOfLines={2}>{item.title}</Text>
                   <View style={[styles.statusPill, { borderColor: statusColors[item.status] }]}>
-                    <Text style={[styles.statusText, { color: statusColors[item.status] }]}>{statusLabels[item.status]}</Text>
+                    <Text style={[styles.statusText, { color: statusColors[item.status] }]}>{getStatusLabel(item.status, t)}</Text>
                   </View>
                 </TouchableOpacity>
               )}
-              ListEmptyComponent={<Text style={styles.emptyText}>Belum ada tiket.</Text>}
+              ListEmptyComponent={<Text style={styles.emptyText}>{t('Belum ada tiket.', 'No tickets yet.')}</Text>}
             />
           </View>
 
@@ -411,12 +413,12 @@ export default function HelpCenterScreen() {
               <View style={styles.threadHeader}>
                 <View>
                   <Text style={styles.threadTitle}>{selectedTicket.title}</Text>
-                  <Text style={styles.threadMeta}>{selectedTicket.platform.display_name} - {formatDate(selectedTicket.updated_at)}</Text>
+                  <Text style={styles.threadMeta}>{selectedTicket.platform.display_name} - {formatDate(selectedTicket.updated_at, lang)}</Text>
                 </View>
                 {selectedTicket.status !== 'closed' && (
                   <TouchableOpacity style={styles.closeButton} onPress={closeTicket}>
                     <Ionicons name="checkmark-done-outline" size={16} color={coffee.text} />
-                    <Text style={styles.closeButtonText}>Tutup</Text>
+                    <Text style={styles.closeButtonText}>{t('Tutup', 'Close')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -427,7 +429,7 @@ export default function HelpCenterScreen() {
                   <View key={message.id} style={[styles.messageBubble, staff ? styles.staffBubble : styles.userBubble]}>
                     <Text style={styles.messageSender}>{staff ? 'NgopiCS' : message.sender.display_name}</Text>
                     <Text style={styles.messageText}>{message.content}</Text>
-                    <Text style={styles.messageTime}>{formatDate(message.created_at)}</Text>
+                    <Text style={styles.messageTime}>{formatDate(message.created_at, lang)}</Text>
                   </View>
                 );
               })}
@@ -438,7 +440,7 @@ export default function HelpCenterScreen() {
                     style={styles.replyInput}
                     value={reply}
                     onChangeText={setReply}
-                    placeholder="Balas tiket"
+                    placeholder={t('Balas tiket', 'Reply to ticket')}
                     placeholderTextColor={coffee.muted}
                     multiline
                   />

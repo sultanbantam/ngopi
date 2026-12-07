@@ -148,7 +148,7 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
         fetchData();
       }
     } catch (err: any) {
-      Alert.alert('Gagal Membuka Paket', err?.response?.data?.error || 'Poin tidak mencukupi atau koneksi gagal.');
+      Alert.alert(t('Gagal Membuka Paket', 'Failed to Open Pack'), err?.response?.data?.error || t('Poin tidak mencukupi atau koneksi gagal.', 'Insufficient points or connection failed.'));
     } finally {
       setIsOpeningPack(false);
     }
@@ -157,7 +157,7 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
   // Create Trade Offer
   const handleCreateTrade = async () => {
     if (!selectedOfferDefId || !selectedRequestDefId) {
-      Alert.alert('Peringatan', 'Pilih kartu yang ditawarkan dan kartu yang diinginkan.');
+      Alert.alert(t('Peringatan', 'Warning'), t('Pilih kartu yang ditawarkan dan kartu yang diinginkan.', 'Select both the card to offer and the card you want.'));
       return;
     }
 
@@ -174,13 +174,13 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
       );
 
       if (res.data?.success) {
-        Alert.alert('Sukses', 'Tawaran tukar kartu berhasil dipasang di bursa!');
+        Alert.alert(t('Sukses', 'Success'), t('Tawaran tukar kartu berhasil dipasang di bursa!', 'Card trade offer posted to the market!'));
         setSelectedOfferDefId('');
         setSelectedRequestDefId('');
         fetchData();
       }
     } catch (err: any) {
-      Alert.alert('Gagal', err?.response?.data?.error || 'Gagal membuat tawaran.');
+      Alert.alert(t('Gagal', 'Failed'), err?.response?.data?.error || t('Gagal membuat tawaran.', 'Failed to create offer.'));
     } finally {
       setCreatingTrade(false);
     }
@@ -197,11 +197,11 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
       );
 
       if (res.data?.success) {
-        Alert.alert('Berhasil', accept ? 'Tukar kartu berhasil dilaksanakan! 🎉' : 'Tawaran dibatalkan/ditolak.');
+        Alert.alert(t('Berhasil', 'Success'), accept ? t('Tukar kartu berhasil dilaksanakan! 🎉', 'Card trade completed! 🎉') : t('Tawaran dibatalkan/ditolak.', 'Offer cancelled/declined.'));
         fetchData();
       }
     } catch (err: any) {
-      Alert.alert('Gagal', err?.response?.data?.error || 'Gagal memproses tukar kartu.');
+      Alert.alert(t('Gagal', 'Failed'), err?.response?.data?.error || t('Gagal memproses tukar kartu.', 'Failed to process card trade.'));
     }
   };
 
@@ -223,15 +223,15 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
                 <Text style={{ fontSize: 24 }}>🎴</Text>
               </View>
               <View>
-                <Text style={styles.title}>Kartu Monster Nusantara</Text>
-                <Text style={styles.subtitle}>Koleksi, Buka Booster & Duel Warkop</Text>
+                <Text style={styles.title}>{t('Kartu Monster Nusantara', 'Nusantara Monster Cards')}</Text>
+                <Text style={styles.subtitle}>{t('Koleksi, Buka Booster & Duel Warkop', 'Collection, Booster Packs & Warkop Duel')}</Text>
               </View>
             </View>
 
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={styles.pointsBadge}>
                 <Text style={{ fontSize: 13 }}>🪙</Text>
-                <Text style={styles.pointsText}>{userPoints} Poin</Text>
+                <Text style={styles.pointsText}>{userPoints} {t('Poin', 'Pts')}</Text>
               </View>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
                 <Ionicons name="close" size={20} color={coffee.text} />
@@ -482,13 +482,13 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
                   ) : (
                     <>
                       <Ionicons name="flash" size={18} color="#fff" />
-                      <Text style={styles.openPackBtnText}>Buka Paket (100 Poin)</Text>
+                      <Text style={styles.openPackBtnText}>{t('Buka Paket (100 Poin)', 'Open Pack (100 Pts)')}</Text>
                     </>
                   )}
                 </TouchableOpacity>
 
                 <Text style={{ fontSize: 11, color: coffee.muted, marginTop: 8 }}>
-                  Saldo Anda: {userPoints} Poin Ngopi
+                  {t('Saldo Anda:', 'Your Balance:')} {userPoints} {t('Poin Ngopi', 'Ngopi Points')}
                 </Text>
               </View>
 
@@ -496,7 +496,7 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
               {pulledCards && (
                 <View style={{ width: '100%', marginTop: 20 }}>
                   <Text style={{ fontSize: 16, fontWeight: '900', color: '#fef08a', textAlign: 'center', marginBottom: 12 }}>
-                    ✨ HASIL BUKA PAKET! ✨
+                    {t('✨ HASIL BUKA PAKET! ✨', '✨ PACK OPENING RESULTS! ✨')}
                   </Text>
                   <View style={styles.cardGrid}>
                     {pulledCards.map((card, idx) => {
@@ -550,10 +550,10 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
               {/* Create Trade Offer Section */}
               <View style={styles.createTradeCard}>
                 <Text style={{ fontSize: 14, fontWeight: '900', color: coffee.accent, marginBottom: 8 }}>
-                  🤝 Pasang Tawaran Tukar Baru
+                  {t('🤝 Pasang Tawaran Tukar Baru', '🤝 Post New Trade Offer')}
                 </Text>
 
-                <Text style={{ fontSize: 11, color: coffee.muted, marginBottom: 4 }}>Kartu yang Anda Tawarkan:</Text>
+                <Text style={{ fontSize: 11, color: coffee.muted, marginBottom: 4 }}>{t('Kartu yang Anda Tawarkan:', 'Card You Offer:')}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
                   {collection.map((c) => (
                     <TouchableOpacity
@@ -571,7 +571,7 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
                   ))}
                 </ScrollView>
 
-                <Text style={{ fontSize: 11, color: coffee.muted, marginBottom: 4 }}>Kartu yang Anda Inginkan:</Text>
+                <Text style={{ fontSize: 11, color: coffee.muted, marginBottom: 4 }}>{t('Kartu yang Anda Inginkan:', 'Card You Want:')}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
                   {catalog.map((c) => (
                     <TouchableOpacity
@@ -595,20 +595,20 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
                   onPress={handleCreateTrade}
                 >
                   <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 12 }}>
-                    {creatingTrade ? 'Memasang...' : 'Pasang Tawaran ke Bursa'}
+                    {creatingTrade ? t('Memasang...', 'Posting...') : t('Pasang Tawaran ke Bursa', 'Post Offer to Market')}
                   </Text>
                 </TouchableOpacity>
               </View>
 
               {/* Active Trades List */}
               <Text style={{ fontSize: 14, fontWeight: '900', color: coffee.text, marginTop: 16, marginBottom: 8 }}>
-                Daftar Tawaran di Warung Kopi:
+                {t('Daftar Tawaran di Warung Kopi:', 'Active Offers at Warung Kopi:')}
               </Text>
 
               {trades.length === 0 ? (
                 <View style={styles.emptyContainer}>
                   <Text style={{ fontSize: 30, marginBottom: 6 }}>📭</Text>
-                  <Text style={{ color: coffee.muted, fontSize: 13 }}>Belum ada tawaran tukar kartu yang aktif.</Text>
+                  <Text style={{ color: coffee.muted, fontSize: 13 }}>{t('Belum ada tawaran tukar kartu yang aktif.', 'No active card trade offers yet.')}</Text>
                 </View>
               ) : (
                 trades.map((trade) => {
@@ -629,7 +629,7 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
 
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginVertical: 10 }}>
                         <View style={{ alignItems: 'center' }}>
-                          <Text style={{ fontSize: 10, color: coffee.muted }}>Menawarkan:</Text>
+                          <Text style={{ fontSize: 10, color: coffee.muted }}>{t('Menawarkan:', 'Offering:')}</Text>
                           <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#fff', marginTop: 2 }}>
                             {offerCard?.name || trade.offerCardDefIds[0]}
                           </Text>
@@ -638,7 +638,7 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
                         <Ionicons name="arrow-forward" size={18} color={coffee.accent} />
 
                         <View style={{ alignItems: 'center' }}>
-                          <Text style={{ fontSize: 10, color: coffee.muted }}>Mencari:</Text>
+                          <Text style={{ fontSize: 10, color: coffee.muted }}>{t('Mencari:', 'Seeking:')}</Text>
                           <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#fff', marginTop: 2 }}>
                             {reqCard?.name || trade.requestCardDefIds[0]}
                           </Text>
@@ -651,13 +651,13 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
                             style={[styles.tradeActionBtn, { backgroundColor: '#15803d' }]}
                             onPress={() => handleRespondTrade(trade.id, true)}
                           >
-                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>Terima Tukar</Text>
+                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>{t('Terima Tukar', 'Accept Trade')}</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={[styles.tradeActionBtn, { backgroundColor: '#991b1b' }]}
                             onPress={() => handleRespondTrade(trade.id, false)}
                           >
-                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>Batalkan</Text>
+                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>{t('Batalkan', 'Cancel')}</Text>
                           </TouchableOpacity>
                         </View>
                       )}
@@ -673,7 +673,7 @@ export default function PokemonHubModal({ visible, onClose, onStartBattle }: Pok
             {onStartBattle && (
               <TouchableOpacity style={styles.battleCtaBtn} onPress={onStartBattle}>
                 <Ionicons name="game-controller" size={18} color="#fff" />
-                <Text style={styles.battleCtaText}>Masuk Arena Duel Monster</Text>
+                <Text style={styles.battleCtaText}>{t('Masuk Arena Duel Monster', 'Enter Monster Duel Arena')}</Text>
               </TouchableOpacity>
             )}
           </View>

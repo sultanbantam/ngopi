@@ -222,7 +222,7 @@ export default function GamesLobbyScreen() {
         });
       }
     } catch (err: any) {
-      Alert.alert('Gagal', err?.response?.data?.error || 'Gagal membuat meja cepat.');
+      Alert.alert(t('Gagal', 'Failed'), err?.response?.data?.error || t('Gagal membuat meja cepat.', 'Failed to create quick table.'));
     } finally {
       setIsCreating(false);
     }
@@ -231,11 +231,11 @@ export default function GamesLobbyScreen() {
   // Create Table from Modal
   const handleCreateTable = async () => {
     if (!tableName.trim()) {
-      Alert.alert('Perhatian', 'Nama meja tidak boleh kosong.');
+      Alert.alert(t('Perhatian', 'Attention'), t('Nama meja tidak boleh kosong.', 'Table name cannot be empty.'));
       return;
     }
     if (isPrivate && !password.trim()) {
-      Alert.alert('Perhatian', 'Masukkan kata sandi untuk meja privat.');
+      Alert.alert(t('Perhatian', 'Attention'), t('Masukkan kata sandi untuk meja privat.', 'Enter a password for private table.'));
       return;
     }
 
@@ -288,7 +288,7 @@ export default function GamesLobbyScreen() {
         });
       }
     } catch (err: any) {
-      Alert.alert('Gagal', err?.response?.data?.error || 'Gagal membuat meja baru.');
+      Alert.alert(t('Gagal', 'Failed'), err?.response?.data?.error || t('Gagal membuat meja baru.', 'Failed to create new table.'));
     } finally {
       setIsCreating(false);
     }
@@ -455,7 +455,7 @@ export default function GamesLobbyScreen() {
                   onPress={() => handleSpectatePress(item.id)}
                 >
                   <Ionicons name="eye-outline" size={16} color={coffee.text} />
-                  <Text style={styles.spectateBtnText}>Tonton</Text>
+                  <Text style={styles.spectateBtnText}>{t('Tonton', 'Watch')}</Text>
                 </TouchableOpacity>
               )}
             </>
@@ -465,7 +465,7 @@ export default function GamesLobbyScreen() {
               onPress={() => handleSpectatePress(item.id)}
             >
               <Ionicons name="eye-outline" size={16} color={coffee.text} />
-              <Text style={styles.spectateBtnText}>Tonton Meja</Text>
+              <Text style={styles.spectateBtnText}>{t('Tonton Meja', 'Watch Table')}</Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
@@ -474,7 +474,7 @@ export default function GamesLobbyScreen() {
             >
               <Ionicons name="enter-outline" size={16} color={coffee.buttonText} />
               <Text style={styles.joinBtnText}>
-                {isHost ? 'Masuk Kembali' : 'Gabung Kursi'}
+                {isHost ? t('Masuk Kembali', 'Re-enter') : t('Gabung Kursi', 'Join Seat')}
               </Text>
             </TouchableOpacity>
           )}
@@ -492,22 +492,22 @@ export default function GamesLobbyScreen() {
           onPress={() => {
             router.replace('/(main)/warkop' as any);
           }}
-          accessibilityLabel="Kembali ke Warung Kopi"
+          accessibilityLabel={t('Kembali ke Warung Kopi', 'Back to Warung Kopi')}
         >
           <Ionicons name="arrow-back" size={22} color={coffee.text} />
         </TouchableOpacity>
 
         <View style={{ flex: 1, minWidth: 0, paddingRight: 6 }}>
-          <Text style={styles.headerTitle} numberOfLines={1}>Meja Warkop ☕🎮</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>{t('Meja Warkop ☕🎮', 'Warkop Tables ☕🎮')}</Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
-            Nongkrong, Ngopi, dan Main Bareng
+            {t('Nongkrong, Ngopi, dan Main Bareng', 'Hang Out, Drink Coffee, and Play Together')}
           </Text>
         </View>
 
         <TouchableOpacity
           style={styles.headerIconBtn}
           onPress={onRefresh}
-          accessibilityLabel="Refresh daftar meja"
+          accessibilityLabel={t('Refresh daftar meja', 'Refresh table list')}
         >
           <Ionicons name="refresh" size={18} color={coffee.text} />
         </TouchableOpacity>
@@ -515,13 +515,13 @@ export default function GamesLobbyScreen() {
         <TouchableOpacity
           style={styles.createHeaderBtn}
           onPress={() => {
-            setTableName(`Meja ${selectedTab.toUpperCase()} Warkop`);
+            setTableName(t(`Meja ${selectedTab.toUpperCase()} Warkop`, `Warkop ${selectedTab.toUpperCase()} Table`));
             setCreateModalVisible(true);
           }}
-          accessibilityLabel="Buat meja baru"
+          accessibilityLabel={t('Buat meja baru', 'Create new table')}
         >
           <Ionicons name="add" size={18} color={coffee.buttonText} />
-          <Text style={styles.createHeaderBtnText}>+ Buat Meja</Text>
+          <Text style={styles.createHeaderBtnText}>{t('+ Buat Meja', '+ New Table')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -537,7 +537,7 @@ export default function GamesLobbyScreen() {
             onPress={() => setLeaderboardVisible(true)}
           >
             <Ionicons name="trophy" size={16} color="#fbbf24" />
-            <Text style={[styles.featurePillText, { color: '#fef08a' }]}>Klasemen Warkop 🏆</Text>
+            <Text style={[styles.featurePillText, { color: '#fef08a' }]}>{t('Klasemen Warkop 🏆', 'Warkop Leaderboard 🏆')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -545,7 +545,7 @@ export default function GamesLobbyScreen() {
             onPress={() => setPointsHubVisible(true)}
           >
             <Text style={{ fontSize: 14 }}>🪙</Text>
-            <Text style={[styles.featurePillText, { color: '#fde68a' }]}>Poin & BaMbooChain</Text>
+            <Text style={[styles.featurePillText, { color: '#fde68a' }]}>{t('Poin & BaMbooChain', 'Points & BaMbooChain')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -553,7 +553,7 @@ export default function GamesLobbyScreen() {
             onPress={() => setEventModalVisible(true)}
           >
             <Ionicons name="calendar" size={15} color="#60a5fa" />
-            <Text style={[styles.featurePillText, { color: '#bfdbfe' }]}>Agenda Mabar 📅</Text>
+            <Text style={[styles.featurePillText, { color: '#bfdbfe' }]}>{t('Agenda Mabar 📅', 'Play Events 📅')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -561,7 +561,7 @@ export default function GamesLobbyScreen() {
             onPress={() => setChessProModalVisible(true)}
           >
             <MaterialCommunityIcons name="chess-king" size={15} color="#eab308" />
-            <Text style={[styles.featurePillText, { color: '#fef08a' }]}>Catur Pro (9 Bot) 🏆</Text>
+            <Text style={[styles.featurePillText, { color: '#fef08a' }]}>{t('Catur Pro (9 Bot) 🏆', 'Pro Chess (9 Bots) 🏆')}</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -686,7 +686,7 @@ export default function GamesLobbyScreen() {
           ) : (
             <>
               <Ionicons name="flash" size={16} color={coffee.buttonText} />
-              <Text style={styles.quickMatchBtnText}>Main Cepat</Text>
+              <Text style={styles.quickMatchBtnText}>{t('Main Cepat', 'Quick Play')}</Text>
             </>
           )}
         </TouchableOpacity>
@@ -710,7 +710,7 @@ export default function GamesLobbyScreen() {
           >
             <Text style={{ fontSize: 16 }}>🎴</Text>
             <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>
-              Buka Binder Koleksi & Booster Pack (Gacha) ✨
+              {t('Buka Binder Koleksi & Booster Pack (Gacha) ✨', 'Open Collection Binder & Booster Packs (Gacha) ✨')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -742,15 +742,18 @@ export default function GamesLobbyScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 3 }}>
                 <MaterialCommunityIcons name="chess-king" size={18} color="#eab308" />
                 <Text style={{ color: '#fef08a', fontWeight: '900', fontSize: 13, letterSpacing: 0.3 }}>
-                  CATUR PROFESIONAL (STOCKFISH 19)
+                  {t('CATUR PROFESIONAL (STOCKFISH 19)', 'PRO CHESS (STOCKFISH 19)')}
                 </Text>
               </View>
               <Text style={{ color: coffee.secondary, fontSize: 11, lineHeight: 15 }}>
-                Tantang 9 Bot (Tonah s/d Messi) dalam kompetisi adu strategi poin! Saldo 0 atau minus tetap bisa tanding.
+                {t(
+                  'Tantang 9 Bot (Tonah s/d Messi) dalam kompetisi adu strategi poin! Saldo 0 atau minus tetap bisa tanding.',
+                  'Challenge 9 Bots (Tonah to Messi) in a points strategy competition! 0 or negative balance can still play.'
+                )}
               </Text>
             </View>
             <View style={{ backgroundColor: '#eab308', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}>
-              <Text style={{ color: '#1e293b', fontWeight: '900', fontSize: 11 }}>TANTANG ⚔️</Text>
+              <Text style={{ color: '#1e293b', fontWeight: '900', fontSize: 11 }}>{t('TANTANG ⚔️', 'CHALLENGE ⚔️')}</Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -761,7 +764,7 @@ export default function GamesLobbyScreen() {
         {loading ? (
           <View style={styles.centerContainer}>
             <ActivityIndicator size="large" color={coffee.accent} />
-            <Text style={styles.loadingText}>Menyiapkan Meja Warkop...</Text>
+            <Text style={styles.loadingText}>{t('Menyiapkan Meja Warkop...', 'Preparing Warkop Tables...')}</Text>
           </View>
         ) : (
           <FlatList
@@ -780,19 +783,22 @@ export default function GamesLobbyScreen() {
               <View style={styles.emptyContainer}>
                 <Text style={{ fontSize: 44, marginBottom: 12 }}>🁫☕</Text>
                 <Text style={styles.emptyTitle}>
-                  Belum Ada Meja {selectedTab.toUpperCase()}
+                  {t('Belum Ada Meja', 'No Tables Yet')} {selectedTab.toUpperCase()}
                 </Text>
                 <Text style={styles.emptySub}>
-                  Jadilah yang pertama membuka meja warkop! Ajak teman atau tanding seru melawan bot.
+                  {t(
+                    'Jadilah yang pertama membuka meja warkop! Ajak teman atau tanding seru melawan bot.',
+                    'Be the first to open a Warkop table! Invite friends or play an exciting match against bots.'
+                  )}
                 </Text>
                 <TouchableOpacity
                   style={styles.emptyActionBtn}
                   onPress={() => {
-                    setTableName(`Meja ${selectedTab.toUpperCase()} Warkop`);
+                    setTableName(t(`Meja ${selectedTab.toUpperCase()} Warkop`, `Warkop ${selectedTab.toUpperCase()} Table`));
                     setCreateModalVisible(true);
                   }}
                 >
-                  <Text style={styles.emptyActionBtnText}>+ Buka Meja Baru Sekarang</Text>
+                  <Text style={styles.emptyActionBtnText}>{t('+ Buka Meja Baru Sekarang', '+ Open New Table Now')}</Text>
                 </TouchableOpacity>
               </View>
             }
@@ -810,7 +816,7 @@ export default function GamesLobbyScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCardScrollable}>
             <View style={styles.modalHeaderPinned}>
-              <Text style={styles.modalTitle}>Buka Meja Warkop Baru</Text>
+              <Text style={styles.modalTitle}>{t('Buka Meja Warkop Baru', 'Open New Warkop Table')}</Text>
               <TouchableOpacity
                 onPress={() => setCreateModalVisible(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -825,19 +831,19 @@ export default function GamesLobbyScreen() {
               showsVerticalScrollIndicator={true}
             >
               <View>
-                <Text style={styles.inputLabel}>Nama Meja</Text>
+                <Text style={styles.inputLabel}>{t('Nama Meja', 'Table Name')}</Text>
                 <TextInput
                   style={styles.textInput}
                   value={tableName}
                   onChangeText={setTableName}
-                  placeholder="Contoh: Meja Santai Mas Bro"
+                  placeholder={t('Contoh: Meja Santai Mas Bro', 'e.g., Chill Warkop Table')}
                   placeholderTextColor={coffee.muted}
                 />
               </View>
 
               {selectedTab !== 'catur' && (
                 <View>
-                  <Text style={styles.inputLabel}>Jumlah Maksimal Pemain</Text>
+                  <Text style={styles.inputLabel}>{t('Jumlah Maksimal Pemain', 'Max Players')}</Text>
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     {[2, 3, 4].map((num) => {
                       const isLocked4 = selectedTab === 'gapleh' && (gaplehLevel === 2 || gaplehMode === 'partnership');
@@ -858,7 +864,7 @@ export default function GamesLobbyScreen() {
                               (isLocked4 ? num === 4 : maxPlayers === num) && styles.numberOptionTextActive,
                             ]}
                           >
-                            {num} Pemain
+                            {num} {t('Pemain', 'Players')}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -866,12 +872,12 @@ export default function GamesLobbyScreen() {
                   </View>
                   {selectedTab === 'gapleh' && gaplehLevel === 2 && (
                     <Text style={{ color: '#fb923c', fontSize: 11, marginTop: 4 }}>
-                      *Level 2 (Gapleh Rame) wajib 4 pemain: 28 kartu dibagikan habis (7 kartu/orang).
+                      {t('*Level 2 (Gapleh Rame) wajib 4 pemain: 28 kartu dibagikan habis (7 kartu/orang).', '*Level 2 (Full Gapleh) requires 4 players: all 28 tiles dealt (7 tiles/player).')}
                     </Text>
                   )}
                   {selectedTab === 'gapleh' && gaplehLevel === 1 && gaplehMode === 'partnership' && (
                     <Text style={{ color: coffee.secondary, fontSize: 11, marginTop: 4 }}>
-                      *Mode berpasangan wajib 4 pemain (2 vs 2: Tim A vs Tim B).
+                      {t('*Mode berpasangan wajib 4 pemain (2 vs 2: Tim A vs Tim B).', '*Partnership mode requires 4 players (2 vs 2: Team A vs Team B).')}
                     </Text>
                   )}
                 </View>
@@ -882,14 +888,14 @@ export default function GamesLobbyScreen() {
                 <View style={{ gap: 12, backgroundColor: '#241a12', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: coffee.border }}>
                   {/* Level Selection (Task 2) */}
                   <View>
-                    <Text style={styles.inputLabel}>Level Game Gapleh</Text>
+                    <Text style={styles.inputLabel}>{t('Level Game Gapleh', 'Gapleh Game Level')}</Text>
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                       <TouchableOpacity
                         style={[styles.numberOption, gaplehLevel === 1 && styles.numberOptionActive]}
                         onPress={() => setGaplehLevel(1)}
                       >
                         <Text style={[styles.numberOptionText, gaplehLevel === 1 && styles.numberOptionTextActive]}>
-                          ☕ Level 1 (Klasik)
+                          {t('☕ Level 1 (Klasik)', '☕ Level 1 (Classic)')}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -955,7 +961,7 @@ export default function GamesLobbyScreen() {
                                   setSelectedBotIds((prev) => prev.filter((id) => id !== bot.id));
                                 } else {
                                   if (selectedBotIds.length >= 3) {
-                                    Alert.alert('Batas Bot', 'Maksimal memilih 3 bot (1 kursi untuk Anda).');
+                                    Alert.alert(t('Batas Bot', 'Bot Limit'), t('Maksimal memilih 3 bot (1 kursi untuk Anda).', 'Maximum 3 bots allowed (1 seat for you).'));
                                     return;
                                   }
                                   setSelectedBotIds((prev) => [...prev, bot.id]);
@@ -987,7 +993,7 @@ export default function GamesLobbyScreen() {
                   )}
 
                   <View>
-                    <Text style={styles.inputLabel}>Mode Permainan Gapleh</Text>
+                    <Text style={styles.inputLabel}>{t('Mode Permainan Gapleh', 'Gapleh Game Mode')}</Text>
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                       <TouchableOpacity
                         style={[styles.numberOption, gaplehMode === 'individual' && styles.numberOptionActive]}
@@ -997,7 +1003,7 @@ export default function GamesLobbyScreen() {
                         }}
                       >
                         <Text style={[styles.numberOptionText, gaplehMode === 'individual' && styles.numberOptionTextActive]}>
-                          👤 Individu (4 Pemain)
+                          {t('👤 Individu (4 Pemain)', '👤 Solo (4 Players)')}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -1008,7 +1014,7 @@ export default function GamesLobbyScreen() {
                         }}
                       >
                         <Text style={[styles.numberOptionText, gaplehMode === 'partnership' && styles.numberOptionTextActive]}>
-                          🤝 Berpasangan (2 vs 2)
+                          {t('🤝 Berpasangan (2 vs 2)', '🤝 Partnership (2 vs 2)')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -1017,14 +1023,14 @@ export default function GamesLobbyScreen() {
                   {gaplehMode === 'partnership' && (
                     <>
                       <View>
-                        <Text style={styles.inputLabel}>Gaya Permainan (Ruleset)</Text>
+                        <Text style={styles.inputLabel}>{t('Gaya Permainan (Ruleset)', 'Play Style (Ruleset)')}</Text>
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                           <TouchableOpacity
                             style={[styles.numberOption, gaplehRuleset === 'kampung' && styles.numberOptionActive]}
                             onPress={() => setGaplehRuleset('kampung')}
                           >
                             <Text style={[styles.numberOptionText, gaplehRuleset === 'kampung' && styles.numberOptionTextActive]}>
-                              🏘️ Gaya Kampung
+                              {t('🏘️ Gaya Kampung', '🏘️ Village Style')}
                             </Text>
                           </TouchableOpacity>
                           <TouchableOpacity
@@ -1032,7 +1038,7 @@ export default function GamesLobbyScreen() {
                             onPress={() => setGaplehRuleset('tournament')}
                           >
                             <Text style={[styles.numberOptionText, gaplehRuleset === 'tournament' && styles.numberOptionTextActive]}>
-                              🏆 Preset Turnamen Ngopi
+                              {t('🏆 Preset Turnamen Ngopi', '🏆 Ngopi Tournament Preset')}
                             </Text>
                           </TouchableOpacity>
                         </View>
@@ -1040,7 +1046,7 @@ export default function GamesLobbyScreen() {
 
                       {gaplehRuleset === 'tournament' && (
                         <View>
-                          <Text style={styles.inputLabel}>Target Skor Turnamen</Text>
+                          <Text style={styles.inputLabel}>{t('Target Skor Turnamen', 'Tournament Target Score')}</Text>
                           <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
                             {[100, 150, 200, 250].map((score) => (
                               <TouchableOpacity
@@ -1063,7 +1069,7 @@ export default function GamesLobbyScreen() {
                       >
                         <Ionicons name="information-circle" size={16} color={coffee.accent} />
                         <Text style={{ color: coffee.accent, fontSize: 12, fontWeight: '700' }}>
-                          Lihat Ringkasan Aturan {gaplehRuleset === 'tournament' ? 'Preset Turnamen Ngopi' : 'Gaya Kampung'}
+                          {t('Lihat Ringkasan Aturan', 'View Rules Summary')} {gaplehRuleset === 'tournament' ? t('Preset Turnamen Ngopi', 'Ngopi Tournament Preset') : t('Gaya Kampung', 'Village Style')}
                         </Text>
                       </TouchableOpacity>
                     </>
@@ -1074,14 +1080,14 @@ export default function GamesLobbyScreen() {
               {selectedTab === 'catur' && (
                 <View style={{ gap: 12, backgroundColor: '#241a12', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: coffee.border }}>
                   <View>
-                    <Text style={styles.inputLabel}>Pilihan Warna Bidak Anda</Text>
+                    <Text style={styles.inputLabel}>{t('Pilihan Warna Bidak Anda', 'Your Piece Color')}</Text>
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                       <TouchableOpacity
                         style={[styles.numberOption, chessColor === 'white' && styles.numberOptionActive]}
                         onPress={() => setChessColor('white')}
                       >
                         <Text style={[styles.numberOptionText, chessColor === 'white' && styles.numberOptionTextActive]}>
-                          ⚪ Putih (Dulu)
+                          {t('⚪ Putih (Dulu)', '⚪ White (First)')}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -1089,7 +1095,7 @@ export default function GamesLobbyScreen() {
                         onPress={() => setChessColor('black')}
                       >
                         <Text style={[styles.numberOptionText, chessColor === 'black' && styles.numberOptionTextActive]}>
-                          ⚫ Hitam
+                          {t('⚫ Hitam', '⚫ Black')}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -1097,21 +1103,21 @@ export default function GamesLobbyScreen() {
                         onPress={() => setChessColor('random')}
                       >
                         <Text style={[styles.numberOptionText, chessColor === 'random' && styles.numberOptionTextActive]}>
-                          🎲 Acak
+                          {t('🎲 Acak', '🎲 Random')}
                         </Text>
                       </TouchableOpacity>
                     </View>
                   </View>
 
                   <View>
-                    <Text style={styles.inputLabel}>Tingkat Kesulitan Bot Lawan</Text>
+                    <Text style={styles.inputLabel}>{t('Tingkat Kesulitan Bot Lawan', 'Opponent Bot Difficulty')}</Text>
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                       <TouchableOpacity
                         style={[styles.numberOption, botDifficulty === 'easy' && styles.numberOptionActive]}
                         onPress={() => setBotDifficulty('easy')}
                       >
                         <Text style={[styles.numberOptionText, botDifficulty === 'easy' && styles.numberOptionTextActive]}>
-                          🌱 Pemula (+15)
+                          {t('🌱 Pemula (+15)', '🌱 Beginner (+15)')}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -1119,7 +1125,7 @@ export default function GamesLobbyScreen() {
                         onPress={() => setBotDifficulty('medium')}
                       >
                         <Text style={[styles.numberOptionText, botDifficulty === 'medium' && styles.numberOptionTextActive]}>
-                          ⚔️ Menengah (+35)
+                          {t('⚔️ Menengah (+35)', '⚔️ Intermediate (+35)')}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -1127,7 +1133,7 @@ export default function GamesLobbyScreen() {
                         onPress={() => setBotDifficulty('hard')}
                       >
                         <Text style={[styles.numberOptionText, botDifficulty === 'hard' && styles.numberOptionTextActive]}>
-                          👑 Master (+60)
+                          {t('👑 Master (+60)', '👑 Master (+60)')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -1144,17 +1150,17 @@ export default function GamesLobbyScreen() {
                   size={20}
                   color={isPrivate ? coffee.accent : coffee.secondary}
                 />
-                <Text style={styles.checkboxLabel}>Meja Privat (Pakai Kata Sandi)</Text>
+                <Text style={styles.checkboxLabel}>{t('Meja Privat (Pakai Kata Sandi)', 'Private Table (Password Protected)')}</Text>
               </TouchableOpacity>
 
               {isPrivate && (
                 <View>
-                  <Text style={styles.inputLabel}>Kata Sandi Meja</Text>
+                  <Text style={styles.inputLabel}>{t('Kata Sandi Meja', 'Table Password')}</Text>
                   <TextInput
                     style={styles.textInput}
                     value={password}
                     onChangeText={setPassword}
-                    placeholder="Masukkan sandi meja"
+                    placeholder={t('Masukkan sandi meja', 'Enter table password')}
                     placeholderTextColor={coffee.muted}
                     secureTextEntry
                   />
@@ -1171,7 +1177,7 @@ export default function GamesLobbyScreen() {
                 {isCreating ? (
                   <ActivityIndicator size="small" color={coffee.buttonText} />
                 ) : (
-                  <Text style={styles.submitCreateBtnText}>Buka Meja & Masuk</Text>
+                  <Text style={styles.submitCreateBtnText}>{t('Buka Meja & Masuk', 'Open Table & Enter')}</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -1189,21 +1195,21 @@ export default function GamesLobbyScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Meja Privat Terkunci</Text>
+              <Text style={styles.modalTitle}>{t('Meja Privat Terkunci', 'Private Table Locked')}</Text>
               <TouchableOpacity onPress={() => setPasswordModalVisible(false)}>
                 <Ionicons name="close" size={22} color={coffee.secondary} />
               </TouchableOpacity>
             </View>
 
             <Text style={{ color: coffee.secondary, fontSize: 13, marginBottom: 12 }}>
-              Masukkan kata sandi untuk bergabung ke {selectedTableForJoin?.name}.
+              {t('Masukkan kata sandi untuk bergabung ke', 'Enter password to join')} {selectedTableForJoin?.name}.
             </Text>
 
             <TextInput
               style={styles.textInput}
               value={inputPassword}
               onChangeText={setInputPassword}
-              placeholder="Kata sandi meja"
+              placeholder={t('Kata sandi meja', 'Table password')}
               placeholderTextColor={coffee.muted}
               secureTextEntry
             />
@@ -1216,7 +1222,7 @@ export default function GamesLobbyScreen() {
                 }
               }}
             >
-              <Text style={styles.submitCreateBtnText}>Buka Kunci & Gabung</Text>
+              <Text style={styles.submitCreateBtnText}>{t('Buka Kunci & Gabung', 'Unlock & Join')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1233,8 +1239,8 @@ export default function GamesLobbyScreen() {
           <View style={styles.modalCardScrollable}>
             <View style={styles.modalHeaderPinned}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>📖 Aturan Gapleh Berpasangan</Text>
-                <Text style={styles.modalSub}>Sistem 2 vs 2: Tim A vs Tim B</Text>
+                <Text style={styles.modalTitle}>{t('📖 Aturan Gapleh Berpasangan', '📖 Partnership Gapleh Rules')}</Text>
+                <Text style={styles.modalSub}>{t('Sistem 2 vs 2: Tim A vs Tim B', '2 vs 2 System: Team A vs Team B')}</Text>
               </View>
               <TouchableOpacity
                 onPress={() => setGaplehRulesModalVisible(false)}
@@ -1252,40 +1258,39 @@ export default function GamesLobbyScreen() {
               {/* Seating Order */}
               <View style={{ backgroundColor: '#241a12', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: coffee.border }}>
                 <Text style={{ color: coffee.accent, fontWeight: '800', fontSize: 13, marginBottom: 4 }}>
-                  🪑 Posisi Duduk & Giliran Berselang-seling
+                  {t('🪑 Posisi Duduk & Giliran Berselang-seling', '🪑 Seating Order & Alternating Turns')}
                 </Text>
                 <Text style={{ color: coffee.text, fontSize: 12, lineHeight: 18 }}>
-                  • Kursi 1: Tim A (A1) {'\n'}
-                  • Kursi 2: Tim B (B1) {'\n'}
-                  • Kursi 3: Tim A (A2) — Rekan Tim A {'\n'}
-                  • Kursi 4: Tim B (B2) — Rekan Tim B {'\n'}
-                  Urutan giliran memutar teratur: A1 ➔ B1 ➔ A2 ➔ B2.
+                  {t(
+                    '• Kursi 1: Tim A (A1) \n• Kursi 2: Tim B (B1) \n• Kursi 3: Tim A (A2) — Rekan Tim A \n• Kursi 4: Tim B (B2) — Rekan Tim B \nUrutan giliran memutar teratur: A1 ➔ B1 ➔ A2 ➔ B2.',
+                    '• Seat 1: Team A (A1) \n• Seat 2: Team B (B1) \n• Seat 3: Team A (A2) — Team A Partner \n• Seat 4: Team B (B2) — Team B Partner \nTurn order rotates: A1 ➔ B1 ➔ A2 ➔ B2.'
+                  )}
                 </Text>
               </View>
 
               {/* Gaya Kampung */}
               <View style={{ backgroundColor: '#241a12', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: coffee.border }}>
                 <Text style={{ color: coffee.accent, fontWeight: '800', fontSize: 13, marginBottom: 4 }}>
-                  🏘️ Gaya Kampung (Preset Kampung Ngopi)
+                  {t('🏘️ Gaya Kampung (Preset Kampung Ngopi)', '🏘️ Village Style (Kampung Ngopi Preset)')}
                 </Text>
                 <Text style={{ color: coffee.text, fontSize: 12, lineHeight: 18 }}>
-                  1. <Text style={{ fontWeight: 'bold' }}>Batu Habis:</Text> Tim yang anggotanya menghabiskan batu langsung menang putaran. Kedua anggota tim masing-masing mendapatkan <Text style={{ color: coffee.accent, fontWeight: 'bold' }}>+50 poin</Text>.{'\n'}
-                  2. <Text style={{ fontWeight: 'bold' }}>Gaple Buntu:</Text> Total mata sisa kedua anggota dijumlahkan per tim. Tim dengan mata terendah menang (+50 poin per anggota).{'\n'}
-                  3. <Text style={{ fontWeight: 'bold' }}>Seri:</Text> Jika total mata kedua tim sama persis saat buntu, putaran seri (0 poin).
+                  {t(
+                    '1. Batu Habis: Tim yang anggotanya menghabiskan batu langsung menang putaran. Kedua anggota tim masing-masing mendapatkan +50 poin.\n2. Gaple Buntu: Total mata sisa kedua anggota dijumlahkan per tim. Tim dengan mata terendah menang (+50 poin per anggota).\n3. Seri: Jika total mata kedua tim sama persis saat buntu, putaran seri (0 poin).',
+                    '1. Empty Hand: The team whose member empties their hand wins the round immediately. Both teammates earn +50 points each.\n2. Blocked Game: Remaining pips of both teammates are summed per team. The team with the lowest total wins (+50 points per member).\n3. Draw: If both teams tie on remaining pips when blocked, the round is a draw (0 points).'
+                  )}
                 </Text>
               </View>
 
               {/* Preset Turnamen Ngopi */}
               <View style={{ backgroundColor: '#241a12', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: coffee.border }}>
                 <Text style={{ color: coffee.accent, fontWeight: '800', fontSize: 13, marginBottom: 4 }}>
-                  🏆 Preset Turnamen Ngopi (Akumulasi Target)
+                  {t('🏆 Preset Turnamen Ngopi (Akumulasi Target)', '🏆 Ngopi Tournament Preset (Target Accumulation)')}
                 </Text>
                 <Text style={{ color: coffee.text, fontSize: 12, lineHeight: 18 }}>
-                  1. Pertandingan dimainkan dalam putaran akumulasi hingga mencapai target skor (bawaan: 250 poin).{'\n'}
-                  2. <Text style={{ fontWeight: 'bold' }}>Nilai Putaran (Batu Habis):</Text> Tim pemenang putaran memperoleh nilai sebesar <Text style={{ color: coffee.accent, fontWeight: 'bold' }}>total mata sisa tim lawan</Text>.{'\n'}
-                  3. <Text style={{ fontWeight: 'bold' }}>Nilai Putaran (Buntu):</Text> Tim dengan mata sisa terendah memperoleh nilai sebesar <Text style={{ color: coffee.accent, fontWeight: 'bold' }}>selisih mata lawan dikurangi mata sendiri</Text> (Mata Lawan - Mata Pemenang).{'\n'}
-                  4. <Text style={{ fontWeight: 'bold' }}>Buntu Seri:</Text> Nilai putaran 0.{'\n'}
-                  5. Tim pertama yang mencapai target skor memenangkan pertandingan (+50 poin juara).
+                  {t(
+                    '1. Pertandingan dimainkan dalam putaran akumulasi hingga mencapai target skor (bawaan: 250 poin).\n2. Nilai Putaran (Batu Habis): Tim pemenang putaran memperoleh nilai sebesar total mata sisa tim lawan.\n3. Nilai Putaran (Buntu): Tim dengan mata sisa terendah memperoleh nilai sebesar selisih mata lawan dikurangi mata sendiri (Mata Lawan - Mata Pemenang).\n4. Buntu Seri: Nilai putaran 0.\n5. Tim pertama yang mencapai target skor memenangkan pertandingan (+50 poin juara).',
+                    '1. Matches are played in cumulative rounds until reaching the target score (default: 250 points).\n2. Round Score (Empty Hand): Winning team scores the total remaining pips of the opposing team.\n3. Round Score (Blocked): Team with the lowest remaining pips scores the difference (Opponent Pips - Winner Pips).\n4. Blocked Draw: Round score is 0.\n5. First team to reach the target score wins the match (+50 champion points).'
+                  )}
                 </Text>
               </View>
             </ScrollView>
@@ -1295,7 +1300,7 @@ export default function GamesLobbyScreen() {
                 style={styles.submitCreateBtn}
                 onPress={() => setGaplehRulesModalVisible(false)}
               >
-                <Text style={styles.submitCreateBtnText}>Paham & Tutup</Text>
+                <Text style={styles.submitCreateBtnText}>{t('Paham & Tutup', 'Got It & Close')}</Text>
               </TouchableOpacity>
             </View>
           </View>
