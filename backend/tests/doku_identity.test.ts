@@ -79,6 +79,9 @@ async function runDokuIdentityTests() {
       assert.ok(url.startsWith('https://api-sandbox.doku.com/checkout/v1/payment'));
       assert.ok(cfg.headers['Signature'].startsWith('HMACSHA256='));
       const parsed = JSON.parse(body);
+      const allowedPattern = /^[a-zA-Z0-9 .\-/+,=_:'@%()]+$/;
+      assert.ok(allowedPattern.test(parsed.order.line_items[0].name), `Disallowed char in line_item name: ${parsed.order.line_items[0].name}`);
+      assert.ok(allowedPattern.test(parsed.customer.name), `Disallowed char in customer name: ${parsed.customer.name}`);
       return {
         data: {
           response: {

@@ -1822,7 +1822,7 @@ export class TelecomService {
     const dokuRes = await dokuService.createCheckoutPayment({
       orderCode: order.order_code,
       amountIdr: order.amount_idr,
-      itemName: `${pkg?.name || order.package_code} (#${order.requested_number})`,
+      itemName: `${pkg?.name || order.package_code} (Nomor ${order.requested_number})`,
       customerId: user.id,
       customerName: user.display_name || user.username,
       customerEmail: this.formatEmail(user.username, user.id),

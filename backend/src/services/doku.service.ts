@@ -144,6 +144,15 @@ export class DokuService {
     return { valid: true };
   }
 
+  public sanitizeDokuText(input: string, fallback = 'Ngopi'): string {
+    const replaced = String(input || '')
+      .replace(/[\u2013\u2014]/g, '-')
+      .replace(/[^a-zA-Z0-9 .\-/+,=_:'@%()]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return (replaced || fallback).slice(0, 120);
+  }
+
   public async createCheckoutPayment(params: DokuCheckoutParams): Promise<DokuCheckoutResult> {
     const cfg = this.getConfig();
     if (!cfg.configured) {
@@ -169,7 +178,7 @@ export class DokuService {
         auto_redirect: true,
         line_items: [
           {
-            name: params.itemName,
+            name: this.sanitizeDokuText(params.itemName, 'Identitas Ngopi'),
             price: Math.round(params.amountIdr),
             quantity: 1,
           },
@@ -179,8 +188,8 @@ export class DokuService {
         payment_due_date: dueMinutes,
       },
       customer: {
-        id: params.customerId,
-        name: params.customerName || 'Pengguna Ngopi',
+        id: this.sanitizeDokuText(params.customerId, 'user'),
+        name: this.sanitizeDokuText(params.customerName || 'Pengguna Ngopi', 'Pengguna Ngopi'),
         ...(params.customerEmail ? { email: params.customerEmail } : {}),
       },
     };
@@ -227,7 +236,9 @@ export class DokuService {
       };
     } catch (err: any) {
       const status = err?.response?.status;
+      const rawMessages = err?.response?.data?.message;
       const dokuErrMsg =
+        (Array.isArray(rawMessages) ? rawMessages.join(', ') : typeof rawMessages === 'string' ? rawMessages : '') ||
         err?.response?.data?.error?.message ||
         (Array.isArray(err?.response?.data?.error_messages) ? err.response.data.error_messages.join(', ') : '') ||
         err?.message ||
