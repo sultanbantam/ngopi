@@ -10,7 +10,29 @@ import { prisma } from '../utils/prisma';
 
 const PI_API_URL = 'https://api.minepi.com/v2';
 const HISTORY_FILE = path.join(__dirname, '../../uploads/pi_payment_history.json');
+const STAKING_FILE = path.join(__dirname, '../../uploads/pi_staking_positions.json');
 const creditedPaymentIds = new Set<string>();
+
+const STAKING_TIERS: Record<number, { minDigits: number; maxDigits: number; label: string }> = {
+  1: { minDigits: 7, maxDigits: 10, label: 'Staking 1 Tahun (>10.000 PI) — Nomor 7–10 Digit' },
+  2: { minDigits: 4, maxDigits: 6, label: 'Staking 2 Tahun (>10.000 PI) — Nomor 4–6 Digit' },
+  3: { minDigits: 3, maxDigits: 3, label: 'Staking 3 Tahun (>10.000 PI) — Nomor Eksklusif 3 Digit' },
+  4: { minDigits: 2, maxDigits: 2, label: 'Staking 4 Tahun (>10.000 PI) — Nomor Eksklusif 2 Digit' },
+};
+
+export interface PiStakingRecord {
+  paymentId: string;
+  txid: string;
+  userId: string;
+  username?: string;
+  staked_pi: number;
+  duration_years: number;
+  desired_number: string;
+  tier_label: string;
+  staked_at: string;
+  unlock_at: string;
+  explorer_url: string;
+}
 
 export interface PiPaymentRecord {
   paymentId: string;
@@ -48,6 +70,43 @@ function saveHistoryRecord(record: PiPaymentRecord) {
     console.warn('[PiPayment] Failed saving history:', e);
   }
 }
+
+function loadStakingPositions(): PiStakingRecord[] {
+  try {
+    if (fs.existsSync(STAKING_FILE)) {
+      const raw = fs.readFileSync(STAKING_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    }
+  } catch (_) {}
+  return [];
+}
+
+function saveStakingRecord(record: PiStakingRecord) {
+  try {
+    const dir = path.dirname(STAKING_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const list = loadStakingPositions().filter((r) => r.paymentId !== record.paymentId);
+    list.unshift(record);
+    fs.writeFileSync(STAKING_FILE, JSON.stringify(list.slice(0, 500), null, 2), 'utf-8');
+  } catch (e) {
+    console.warn('[PiPayment] Failed saving staking record:', e);
+  }
+}
+
+export const getStakingPositions = async (req: Request, res: Response) => {
+  try {
+    const userId = String(req.query.userId || '').trim();
+    const list = loadStakingPositions();
+    const filtered = (userId ? list.filter((r) => r.userId === userId) : list.slice(0, 50)).map((r) => ({
+      ...r,
+      status: Date.now() >= new Date(r.unlock_at).getTime() ? 'UNLOCKED' : 'LOCKED',
+    }));
+    return res.status(200).json({ success: true, positions: filtered });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, error: error?.message || 'Failed to load Pi staking positions' });
+  }
+};
 
 export const getPaymentHistory = async (req: Request, res: Response) => {
   try {
@@ -128,6 +187,12 @@ export const completePayment = async (req: Request, res: Response) => {
 
     let newBalance: number | undefined;
     let activatedIdentity: { number?: string; email?: string } | undefined;
+    let stakingRecord: PiStakingRecord | undefined;
+
+    const isTestnet = payment.network !== 'Pi Network';
+    const explorerUrl = isTestnet
+      ? `https://blockexplorer.minepi.com/testnet/tx/${txid}`
+      : `https://blockexplorer.minepi.com/mainnet/tx/${txid}`;
 
     if (targetUserId && !creditedPaymentIds.has(String(paymentId))) {
       creditedPaymentIds.add(String(paymentId));
@@ -179,6 +244,56 @@ export const completePayment = async (req: Request, res: Response) => {
         }
       }
 
+      // 2b. Pi Staking Deposit (> 10,000 PI for 1-4 years -> Custom Ngopi Number)
+      if (paymentType === 'ngopi_pi_staking') {
+        try {
+          const stakeYears = Math.floor(Number(metadata.stake_years || 0));
+          const stakedPi = Number(payment.amount || 0);
+          const desiredNum = String(metadata.desired_number || '').replace(/\D/g, '').trim();
+          const tier = STAKING_TIERS[stakeYears];
+
+          if (
+            tier &&
+            stakedPi > 10000 &&
+            desiredNum.length >= tier.minDigits &&
+            desiredNum.length <= tier.maxDigits
+          ) {
+            const dbUser = await prisma.user.findUnique({
+              where: { id: targetUserId },
+              select: { id: true, username: true, role: true, bmc_id: true },
+            });
+            if (dbUser) {
+              const actRes = await telecomService.activatePaidIdentityViaPi(dbUser, {
+                desiredNumber: desiredNum,
+              });
+              if (actRes.success) {
+                activatedIdentity = { number: actRes.number };
+                const stakedAt = new Date();
+                const unlockAt = new Date(stakedAt);
+                unlockAt.setFullYear(unlockAt.getFullYear() + stakeYears);
+
+                stakingRecord = {
+                  paymentId: String(paymentId),
+                  txid: String(txid),
+                  userId: targetUserId,
+                  username: targetUsername || dbUser.username,
+                  staked_pi: stakedPi,
+                  duration_years: stakeYears,
+                  desired_number: actRes.number || desiredNum,
+                  tier_label: tier.label,
+                  staked_at: stakedAt.toISOString(),
+                  unlock_at: unlockAt.toISOString(),
+                  explorer_url: explorerUrl,
+                };
+                saveStakingRecord(stakingRecord);
+              }
+            }
+          }
+        } catch (stakeErr) {
+          console.warn('[PiPayment] Failed activating Pi staking position:', stakeErr);
+        }
+      }
+
       // 3. Author Tip in Ngopi Pustaka via Pi
       if (paymentType === 'ngopi_library_tip' && metadata.workId) {
         try {
@@ -221,11 +336,6 @@ export const completePayment = async (req: Request, res: Response) => {
       }
     }
 
-    const isTestnet = payment.network !== 'Pi Network';
-    const explorerUrl = isTestnet
-      ? `https://blockexplorer.minepi.com/testnet/tx/${txid}`
-      : `https://blockexplorer.minepi.com/mainnet/tx/${txid}`;
-
     saveHistoryRecord({
       paymentId: String(paymentId),
       txid: String(txid),
@@ -245,6 +355,7 @@ export const completePayment = async (req: Request, res: Response) => {
       points_credited: newBalance !== undefined ? pointsAmount : 0,
       new_balance: newBalance,
       activated_identity: activatedIdentity,
+      staking_record: stakingRecord,
       explorer_url: explorerUrl,
     });
   } catch (error: any) {

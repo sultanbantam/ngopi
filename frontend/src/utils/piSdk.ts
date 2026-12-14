@@ -19,18 +19,41 @@ interface PiSdkInstance {
   ) => void;
 }
 
-const PI_SANDBOX = process.env.EXPO_PUBLIC_PI_SANDBOX !== 'false'; // Staging (Testnet / Sandbox) by default
+const PI_SANDBOX = process.env.EXPO_PUBLIC_PI_SANDBOX === 'true'; // Mainnet by default; set EXPO_PUBLIC_PI_SANDBOX=true for Testnet/Sandbox
+export const PI_OAUTH_CLIENT_ID =
+  process.env.EXPO_PUBLIC_PI_OAUTH_CLIENT_ID || '88z3HZlBwBeWMtQYx4iKhEEsgRe1hJVHm_CAoKReNj0';
 let piInitPromise: Promise<void> | null = null;
 let piBrowserVerified: boolean | null = null;
 
 export function isAndroidPlayWebView(): boolean {
   if (Platform.OS !== 'web') return true;
   if (typeof window === 'undefined') return false;
+  if (hasPiBrowserContext()) return false;
   return Boolean((window as any).ReactNativeWebView);
 }
 
+function hasPiBrowserContext(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = String(window.location?.hostname || '').toLowerCase();
+  const ua = String(window.navigator?.userAgent || '').toLowerCase();
+  const ref = String(typeof document !== 'undefined' ? document.referrer || '' : '').toLowerCase();
+  const ancestor = String(window.location?.ancestorOrigins?.[0] || '').toLowerCase();
+
+  return (
+    host === 'pinet.com' ||
+    host.endsWith('.pinet.com') ||
+    ua.includes('pibrowser') ||
+    ua.includes('pi/') ||
+    ua.includes('minepi') ||
+    ref.includes('minepi.com') ||
+    ref.includes('pinet.com') ||
+    ancestor.includes('minepi.com') ||
+    ancestor.includes('pinet.com')
+  );
+}
+
 /**
- * Synchronous check for Pi Browser / Pi Sandbox indicators (User-Agent or minepi.com referrer).
+ * Synchronous check for Pi Browser / PiNet / Pi Sandbox indicators.
  * Does NOT rely on window.Pi after dynamic pi-sdk.js injection so Chrome/Android WebView
  * never falsely trigger Pi-only mode on SPA navigation.
  */
@@ -41,27 +64,17 @@ export function isRunningInPiBrowser(): boolean {
   if (piBrowserVerified !== null) {
     return piBrowserVerified;
   }
-  const ua = String(window.navigator?.userAgent || '').toLowerCase();
-  const ref = String(typeof document !== 'undefined' ? document.referrer || '' : '').toLowerCase();
-  const ancestor = String(window.location?.ancestorOrigins?.[0] || '').toLowerCase();
-
-  return (
-    ua.includes('pibrowser') ||
-    ua.includes('pi/') ||
-    ua.includes('minepi') ||
-    ref.includes('minepi.com') ||
-    ancestor.includes('minepi.com')
-  );
+  return hasPiBrowserContext();
 }
 
 /**
  * Official Pi SDK v2.0 async environment check:
  * Loads pi-sdk.js on Web, initializes Pi, and checks Pi.nativeFeaturesList()
  * with a short timeout so normal browsers (Chrome/Safari) resolve false quickly
- * while Pi Browser / Pi Sandbox resolves true.
+ * while Pi Browser / Pi Sandbox / PiNet resolves true.
  */
 export async function detectPiBrowserAsync(): Promise<boolean> {
-  if (isAndroidPlayWebView() || typeof window === 'undefined') {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
     piBrowserVerified = false;
     return false;
   }
@@ -69,16 +82,7 @@ export async function detectPiBrowserAsync(): Promise<boolean> {
     return piBrowserVerified;
   }
 
-  const ua = String(window.navigator?.userAgent || '').toLowerCase();
-  const ref = String(typeof document !== 'undefined' ? document.referrer || '' : '').toLowerCase();
-  const ancestor = String(window.location?.ancestorOrigins?.[0] || '').toLowerCase();
-  if (
-    ua.includes('pibrowser') ||
-    ua.includes('pi/') ||
-    ua.includes('minepi') ||
-    ref.includes('minepi.com') ||
-    ancestor.includes('minepi.com')
-  ) {
+  if (hasPiBrowserContext()) {
     try {
       await ensurePiSdk();
     } catch {}
@@ -169,6 +173,69 @@ export async function authenticateWithPi() {
     ),
   ]);
   return authResult;
+}
+
+const PI_OAUTH_STATE_KEY = 'ngopi_pi_oauth_state';
+
+/**
+ * Starts Pi Sign-In OAuth 2.0 Implicit Flow for standard browsers outside Pi Browser.
+ */
+export function startPiOAuthLogin(): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    throw new Error('Pi Sign-In OAuth hanya tersedia di browser web.');
+  }
+  const state = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+  try {
+    window.sessionStorage?.setItem(PI_OAUTH_STATE_KEY, state);
+  } catch {}
+  const redirectUri = `${window.location.origin}/login`;
+  const params = new URLSearchParams({
+    client_id: PI_OAUTH_CLIENT_ID,
+    redirect_uri: redirectUri,
+    response_type: 'token',
+    scope: 'username',
+    state,
+  });
+  window.location.assign(`https://accounts.pinet.com/oauth/authorize?${params.toString()}`);
+}
+
+/**
+ * Extracts and validates Pi OAuth implicit-flow access_token from URL hash on /login callback.
+ */
+export function consumePiOAuthCallbackFromHash(): { accessToken: string | null; error: string | null } {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    return { accessToken: null, error: null };
+  }
+  const rawHash = window.location.hash || '';
+  if (!rawHash.includes('access_token=') && !rawHash.includes('error=')) {
+    return { accessToken: null, error: null };
+  }
+
+  const hashParams = new URLSearchParams(rawHash.replace(/^#/, ''));
+  const accessToken = hashParams.get('access_token');
+  const error = hashParams.get('error_description') || hashParams.get('error');
+  const returnedState = hashParams.get('state');
+
+  try {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  } catch {}
+
+  if (error) {
+    return { accessToken: null, error };
+  }
+  if (!accessToken) {
+    return { accessToken: null, error: null };
+  }
+
+  try {
+    const expectedState = window.sessionStorage?.getItem(PI_OAUTH_STATE_KEY);
+    window.sessionStorage?.removeItem(PI_OAUTH_STATE_KEY);
+    if (expectedState && returnedState && expectedState !== returnedState) {
+      return { accessToken: null, error: 'State OAuth Pi tidak cocok. Silakan coba login ulang.' };
+    }
+  } catch {}
+
+  return { accessToken, error: null };
 }
 
 export async function payWithPi(params: {

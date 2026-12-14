@@ -11,7 +11,13 @@ import { deriveKeyPairFromSeed } from '../../src/utils/e2ee';
 
 import NgopiBrand from '../../src/components/NgopiBrand';
 import { useLanguage } from '../../src/utils/i18n';
-import { authenticateWithPi, detectPiBrowserAsync, isRunningInPiBrowser } from '../../src/utils/piSdk';
+import {
+  authenticateWithPi,
+  consumePiOAuthCallbackFromHash,
+  detectPiBrowserAsync,
+  isRunningInPiBrowser,
+  startPiOAuthLogin,
+} from '../../src/utils/piSdk';
 
 
 export default function LoginScreen() {
@@ -40,13 +46,61 @@ export default function LoginScreen() {
   const [isPiBrowser, setIsPiBrowser] = useState<boolean>(() => isRunningInPiBrowser());
   const params = useLocalSearchParams();
 
+  const completePiAccessTokenLogin = async (accessToken: string) => {
+    const response = await axios.post(
+      `${API_URL}/auth/pi`,
+      { accessToken },
+      { withCredentials: true, headers: { 'x-skip-auth-refresh': 'true' } }
+    );
+    const { token, refresh_token: refreshToken, user } = response.data;
+    await setStoredToken(token);
+    await setStoredRefreshToken(refreshToken);
+
+    let deviceKeys: { privateKey: string } = { privateKey: '' };
+    try {
+      deviceKeys = deriveKeyPairFromSeed(`ngopi:e2ee:v1:${user.username}:pi:${user.id}`);
+    } catch {}
+
+    if (Platform.OS === 'web') {
+      localStorage.setItem('username', user.username);
+      localStorage.setItem('userId', user.id);
+      if (deviceKeys.privateKey) localStorage.setItem('private_key', deviceKeys.privateKey);
+    } else {
+      await SecureStore.setItemAsync('username', user.username);
+      await SecureStore.setItemAsync('userId', user.id);
+      if (deviceKeys.privateKey) await SecureStore.setItemAsync('private_key', deviceKeys.privateKey);
+    }
+    await afterProfileLogin();
+  };
+
   useEffect(() => {
     let active = true;
-    if (Platform.OS !== 'web' || (typeof window !== 'undefined' && (window as any).ReactNativeWebView)) {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
       setIsPiBrowser(false);
       setPiLoginModalVisible(false);
       return;
     }
+
+    const oauthCallback = consumePiOAuthCallbackFromHash();
+    if (oauthCallback.error) {
+      setError(`Login Pi Network gagal: ${oauthCallback.error}`);
+    } else if (oauthCallback.accessToken) {
+      setPiLoading(true);
+      setError('');
+      completePiAccessTokenLogin(oauthCallback.accessToken)
+        .catch((err: any) => {
+          if (active) {
+            setError(err?.response?.data?.error || err?.message || 'Login Pi Network gagal.');
+          }
+        })
+        .finally(() => {
+          if (active) setPiLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+
     detectPiBrowserAsync().then((detected) => {
       if (active) {
         setIsPiBrowser(detected);
@@ -63,30 +117,7 @@ export default function LoginScreen() {
     setError('');
     try {
       const authRes = await authenticateWithPi();
-      const response = await axios.post(
-        `${API_URL}/auth/pi`,
-        { accessToken: authRes.accessToken },
-        { withCredentials: true, headers: { 'x-skip-auth-refresh': 'true' } }
-      );
-      const { token, refresh_token: refreshToken, user } = response.data;
-      await setStoredToken(token);
-      await setStoredRefreshToken(refreshToken);
-
-      let deviceKeys: { privateKey: string } = { privateKey: '' };
-      try {
-        deviceKeys = deriveKeyPairFromSeed(`ngopi:e2ee:v1:${user.username}:pi:${user.id}`);
-      } catch {}
-
-      if (Platform.OS === 'web') {
-        localStorage.setItem('username', user.username);
-        localStorage.setItem('userId', user.id);
-        if (deviceKeys.privateKey) localStorage.setItem('private_key', deviceKeys.privateKey);
-      } else {
-        await SecureStore.setItemAsync('username', user.username);
-        await SecureStore.setItemAsync('userId', user.id);
-        if (deviceKeys.privateKey) await SecureStore.setItemAsync('private_key', deviceKeys.privateKey);
-      }
-      await afterProfileLogin();
+      await completePiAccessTokenLogin(authRes.accessToken);
     } catch (err: any) {
       setError(err?.response?.data?.error || err?.message || 'Login Pi Network gagal.');
     } finally {
@@ -277,7 +308,7 @@ export default function LoginScreen() {
           }}
         >
           <Text style={{ color: '#FDE047', fontSize: 11, fontWeight: '800', marginBottom: 4 }}>
-            π {t('Siap untuk Pi Browser & Pi Testnet', 'Ready for Pi Browser & Pi Testnet')}
+            π {t('Siap untuk Pi Browser & Pi Mainnet', 'Ready for Pi Browser & Pi Mainnet')}
           </Text>
           <Text style={{ color: coffee.secondary, fontSize: 11, lineHeight: 16 }}>
             {t(
@@ -383,27 +414,36 @@ export default function LoginScreen() {
                   styles.button,
                   {
                     marginTop: 10,
-                    backgroundColor: '#261C15',
+                    backgroundColor: '#3B1E54',
                     borderWidth: 1,
-                    borderColor: '#7E22CE',
+                    borderColor: '#A855F7',
                   },
                 ]}
+                disabled={piLoading}
                 onPress={async () => {
                   setPiLoading(true);
-                  const detected = await detectPiBrowserAsync();
-                  setPiLoading(false);
-                  if (detected) {
-                    setIsPiBrowser(true);
-                    await handlePiLogin();
-                    return;
+                  setError('');
+                  try {
+                    const detected = await detectPiBrowserAsync();
+                    if (detected) {
+                      setIsPiBrowser(true);
+                      await handlePiLogin();
+                      return;
+                    }
+                    startPiOAuthLogin();
+                  } catch (err: any) {
+                    setError(err?.message || 'Gagal memulai login Pi Network.');
+                    setPiLoading(false);
                   }
-                  setPiLinkCopied(false);
-                  setPiInfoVisible(true);
                 }}
               >
-                <Text style={[styles.buttonText, { color: '#E9D5FF', fontSize: 13 }]}>
-                  π {t('Masuk dengan Pi Network (Info Pi Browser)', 'Sign in with Pi Network (Pi Browser Info)')}
-                </Text>
+                {piLoading ? (
+                  <ActivityIndicator color="#FDE047" />
+                ) : (
+                  <Text style={[styles.buttonText, { color: '#FDE047' }]}>
+                    π {t('Masuk dengan Pi Network', 'Login with Pi')}
+                  </Text>
+                )}
               </TouchableOpacity>
             )}
 

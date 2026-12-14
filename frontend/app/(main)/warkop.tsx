@@ -297,12 +297,31 @@ export default function BambupediaRoom() {
   const [piModalVisible, setPiModalVisible] = useState(false);
   const [piPaying, setPiPaying] = useState(false);
   const [piStatus, setPiStatus] = useState('');
-  const [piTab, setPiTab] = useState<'points' | 'identity' | 'history'>('points');
-  const [piIdentityMode, setPiIdentityMode] = useState<'number' | 'email' | 'bundle'>('number');
+  const [piTab, setPiTab] = useState<'points' | 'identity' | 'staking' | 'history'>('points');
+  const [piIdentityMode, setPiIdentityMode] = useState<'tier_7_10' | 'tier_4_6' | 'tier_3' | 'tier_2'>('tier_7_10');
   const [piDesiredNumber, setPiDesiredNumber] = useState('');
   const [piDesiredEmail, setPiDesiredEmail] = useState('');
+  const [piStakeYears, setPiStakeYears] = useState<1 | 2 | 3 | 4>(1);
+  const [piStakeAmount, setPiStakeAmount] = useState('10001');
+  const [piStakeNumber, setPiStakeNumber] = useState('');
+  const [piStakingList, setPiStakingList] = useState<any[]>([]);
+  const [piStakingLoading, setPiStakingLoading] = useState(false);
   const [piHistory, setPiHistory] = useState<any[]>([]);
   const [piHistoryLoading, setPiHistoryLoading] = useState(false);
+
+  const loadPiStaking = async () => {
+    setPiStakingLoading(true);
+    try {
+      const res = await axios.get(`${API_URL}/payments/staking`, {
+        params: { userId: currentUserId || undefined },
+      });
+      setPiStakingList(res.data?.positions || []);
+    } catch {
+      setPiStakingList([]);
+    } finally {
+      setPiStakingLoading(false);
+    }
+  };
 
   const loadPiHistory = async () => {
     setPiHistoryLoading(true);
@@ -318,69 +337,82 @@ export default function BambupediaRoom() {
     }
   };
 
+  const PI_IDENTITY_TIERS = [
+    {
+      key: 'tier_7_10' as const,
+      label: 'Nomor Ngopi Pilihan (7–10 Digit): 500 PI',
+      pi: 500,
+      minDigits: 7,
+      maxDigits: 10,
+      placeholder: 'Masukkan 7–10 digit nomor pilihan (misal: 08123456)',
+    },
+    {
+      key: 'tier_4_6' as const,
+      label: 'Nomor Ngopi Pilihan (4–6 Digit): 1.000 PI',
+      pi: 1000,
+      minDigits: 4,
+      maxDigits: 6,
+      placeholder: 'Masukkan 4–6 digit nomor pilihan (misal: 8888)',
+    },
+    {
+      key: 'tier_3' as const,
+      label: 'Nomor Ngopi Eksklusif Tiga Digit: 5.000 PI',
+      pi: 5000,
+      minDigits: 3,
+      maxDigits: 3,
+      placeholder: 'Masukkan 3 digit nomor eksklusif (misal: 777)',
+    },
+    {
+      key: 'tier_2' as const,
+      label: 'Nomor Ngopi Eksklusif Dua Digit: 10.000 PI',
+      pi: 10000,
+      minDigits: 2,
+      maxDigits: 2,
+      placeholder: 'Masukkan 2 digit nomor eksklusif (misal: 88)',
+    },
+  ];
+
   const handlePiBuyIdentity = async () => {
-    const cleanNum = piDesiredNumber.trim();
-    const cleanEmail = piDesiredEmail.trim().replace(/@ngopi\.top$/i, '');
-    if ((piIdentityMode === 'number' || piIdentityMode === 'bundle') && !cleanNum) {
-      setPiStatus('Masukkan Nomor Cantik Ngopi yang Anda inginkan.');
+    const selectedTier = PI_IDENTITY_TIERS.find((tier) => tier.key === piIdentityMode) || PI_IDENTITY_TIERS[0];
+    const cleanNum = piDesiredNumber.replace(/\D/g, '').trim();
+    if (!cleanNum) {
+      setPiStatus('Masukkan Nomor Ngopi yang Anda inginkan.');
       return;
     }
-    if ((piIdentityMode === 'email' || piIdentityMode === 'bundle') && !cleanEmail) {
-      setPiStatus('Masukkan nama Email @ngopi.top yang Anda inginkan.');
+    if (cleanNum.length < selectedTier.minDigits || cleanNum.length > selectedTier.maxDigits) {
+      const digitLabel =
+        selectedTier.minDigits === selectedTier.maxDigits
+          ? `${selectedTier.minDigits} digit`
+          : `${selectedTier.minDigits}–${selectedTier.maxDigits} digit`;
+      setPiStatus(`Paket ini membutuhkan nomor dengan panjang ${digitLabel}.`);
       return;
     }
 
     setPiPaying(true);
-    setPiStatus('Memeriksa ketersediaan identitas Ngopi...');
+    setPiStatus('Memeriksa ketersediaan Nomor Ngopi...');
     try {
       const token = await getValidAccessToken();
-      if (piIdentityMode === 'number' || piIdentityMode === 'bundle') {
-        const chkNum = await axios.post(
-          `${API_URL}/telecom/number/check`,
-          { number: cleanNum },
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        if (!chkNum.data?.available) {
-          setPiStatus(chkNum.data?.reason || 'Nomor tersebut tidak tersedia atau sudah dipakai.');
-          setPiPaying(false);
-          return;
-        }
-      }
-      if (piIdentityMode === 'email' || piIdentityMode === 'bundle') {
-        const chkEmail = await axios.post(
-          `${API_URL}/telecom/email/check`,
-          { email: cleanEmail },
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        if (!chkEmail.data?.available) {
-          setPiStatus(chkEmail.data?.reason || 'Alamat email tersebut tidak tersedia.');
-          setPiPaying(false);
-          return;
-        }
+      const chkNum = await axios.post(
+        `${API_URL}/telecom/number/check`,
+        { number: cleanNum },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!chkNum.data?.available) {
+        setPiStatus(chkNum.data?.reason || 'Nomor tersebut tidak tersedia atau sudah dipakai.');
+        setPiPaying(false);
+        return;
       }
 
-      const piPrice = piIdentityMode === 'bundle' ? 8 : 5;
-      const paymentType =
-        piIdentityMode === 'bundle'
-          ? 'ngopi_identity_bundle'
-          : piIdentityMode === 'email'
-            ? 'ngopi_identity_email'
-            : 'ngopi_identity_number';
-
-      const memoLabel =
-        piIdentityMode === 'bundle'
-          ? `Bundling Nomor ${cleanNum} + ${cleanEmail}@ngopi.top`
-          : piIdentityMode === 'email'
-            ? `Email Pilihan ${cleanEmail}@ngopi.top`
-            : `Nomor Cantik Ngopi ${cleanNum}`;
+      const piPrice = selectedTier.pi;
+      const memoLabel = `Nomor Ngopi Pilihan ${cleanNum}`;
 
       await payWithPi({
         amount: piPrice,
         memo: memoLabel,
         metadata: {
-          type: paymentType,
-          desired_number: piIdentityMode !== 'email' ? cleanNum : undefined,
-          desired_email: piIdentityMode !== 'number' ? cleanEmail : undefined,
+          type: 'ngopi_identity_number',
+          desired_number: cleanNum,
+          tier: selectedTier.key,
           userId: currentUserId || undefined,
           username: currentUsername || undefined,
         },
@@ -393,7 +425,7 @@ export default function BambupediaRoom() {
       setPiModalVisible(false);
       Alert.alert(
         'Identitas Ngopi Aktif!',
-        `${memoLabel} berhasil dibeli dengan ${piPrice} Test-Pi dan langsung aktif di akun Anda.`
+        `${memoLabel} berhasil dibeli dengan ${piPrice.toLocaleString('id-ID')} PI dan langsung aktif di akun Anda.`
       );
     } catch (err: any) {
       setPiStatus(err?.response?.data?.error || err?.message || 'Pembelian identitas via Pi gagal.');
@@ -430,6 +462,103 @@ export default function BambupediaRoom() {
       );
     } catch (err: any) {
       setPiStatus(err?.message || 'Pembayaran Pi gagal atau dibatalkan.');
+    } finally {
+      setPiPaying(false);
+    }
+  };
+
+  const PI_STAKING_TIERS = [
+    {
+      years: 1 as const,
+      label: 'Staking 1 Tahun (>10.000 PI) → Nomor Pilihan 7–10 Digit',
+      minDigits: 7,
+      maxDigits: 10,
+      placeholder: 'Masukkan 7–10 digit nomor pilihan (misal: 08123456)',
+    },
+    {
+      years: 2 as const,
+      label: 'Staking 2 Tahun (>10.000 PI) → Nomor Pilihan 4–6 Digit',
+      minDigits: 4,
+      maxDigits: 6,
+      placeholder: 'Masukkan 4–6 digit nomor pilihan (misal: 8888)',
+    },
+    {
+      years: 3 as const,
+      label: 'Staking 3 Tahun (>10.000 PI) → Nomor Eksklusif 3 Digit',
+      minDigits: 3,
+      maxDigits: 3,
+      placeholder: 'Masukkan 3 digit nomor eksklusif (misal: 777)',
+    },
+    {
+      years: 4 as const,
+      label: 'Staking 4 Tahun (>10.000 PI) → Nomor Eksklusif 2 Digit',
+      minDigits: 2,
+      maxDigits: 2,
+      placeholder: 'Masukkan 2 digit nomor eksklusif (misal: 88)',
+    },
+  ];
+
+  const handlePiStake = async () => {
+    const selectedTier = PI_STAKING_TIERS.find((t) => t.years === piStakeYears) || PI_STAKING_TIERS[0];
+    const stakeAmount = Number(String(piStakeAmount).replace(/[^0-9.]/g, ''));
+    const cleanNum = piStakeNumber.replace(/\D/g, '').trim();
+
+    if (!Number.isFinite(stakeAmount) || stakeAmount <= 10000) {
+      setPiStatus('Jumlah deposit staking harus lebih besar dari 10.000 PI (minimal 10.001 PI).');
+      return;
+    }
+    if (!cleanNum) {
+      setPiStatus('Masukkan Nomor Ngopi pilihan yang ingin Anda aktifkan.');
+      return;
+    }
+    if (cleanNum.length < selectedTier.minDigits || cleanNum.length > selectedTier.maxDigits) {
+      const digitLabel =
+        selectedTier.minDigits === selectedTier.maxDigits
+          ? `${selectedTier.minDigits} digit`
+          : `${selectedTier.minDigits}–${selectedTier.maxDigits} digit`;
+      setPiStatus(`Staking ${selectedTier.years} Tahun membutuhkan nomor dengan panjang ${digitLabel}.`);
+      return;
+    }
+
+    setPiPaying(true);
+    setPiStatus('Memeriksa ketersediaan Nomor Ngopi untuk Staking PI...');
+    try {
+      const token = await getValidAccessToken();
+      const chkNum = await axios.post(
+        `${API_URL}/telecom/number/check`,
+        { number: cleanNum },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!chkNum.data?.available) {
+        setPiStatus(chkNum.data?.reason || 'Nomor tersebut tidak tersedia atau sudah dipakai.');
+        setPiPaying(false);
+        return;
+      }
+
+      const memoLabel = `Staking ${stakeAmount.toLocaleString('id-ID')} PI (${selectedTier.years} Tahun) — Nomor ${cleanNum}`;
+      await payWithPi({
+        amount: stakeAmount,
+        memo: memoLabel,
+        metadata: {
+          type: 'ngopi_pi_staking',
+          stake_years: selectedTier.years,
+          stake_amount_pi: stakeAmount,
+          desired_number: cleanNum,
+          userId: currentUserId || undefined,
+          username: currentUsername || undefined,
+        },
+        onStatus: (msg) => setPiStatus(msg),
+      });
+
+      setPiStatus('');
+      setPiStakeNumber('');
+      await loadPiStaking();
+      Alert.alert(
+        'Staking PI & Nomor Ngopi Aktif!',
+        `${memoLabel} berhasil diproses. Nomor ${cleanNum} langsung aktif di akun Anda selama masa staking.`
+      );
+    } catch (err: any) {
+      setPiStatus(err?.response?.data?.error || err?.message || 'Staking PI gagal diproses.');
     } finally {
       setPiPaying(false);
     }
@@ -2208,14 +2337,14 @@ export default function BambupediaRoom() {
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
           <View style={{ backgroundColor: '#1B130E', borderRadius: 14, padding: 18, width: '100%', maxWidth: 440, borderWidth: 1, borderColor: '#7E22CE' }}>
             <Text style={{ color: '#FDE047', fontSize: 17, fontWeight: '800', marginBottom: 4 }}>
-              π Pembayaran Pi Network (Testnet)
+              π Pembayaran Pi Network
             </Text>
             <Text style={{ color: coffee.secondary, fontSize: 12, marginBottom: 12 }}>
-              Beli Poin Ngopi atau aktifkan Nomor Cantik & Email @ngopi.top pilihan menggunakan Test-Pi.
+              Beli Poin Ngopi atau aktifkan Nomor Cantik pilihan menggunakan Pi.
             </Text>
 
             {/* Tabs */}
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', gap: 6, marginBottom: 12 }}>
               <TouchableOpacity
                 onPress={() => { setPiTab('points'); setPiStatus(''); }}
                 style={{
@@ -2228,8 +2357,8 @@ export default function BambupediaRoom() {
                   borderColor: piTab === 'points' ? '#A855F7' : '#4A3728',
                 }}
               >
-                <Text style={{ color: piTab === 'points' ? '#FDE047' : coffee.secondary, fontWeight: '800', fontSize: 12 }}>
-                  🪙 Beli Poin Ngopi
+                <Text style={{ color: piTab === 'points' ? '#FDE047' : coffee.secondary, fontWeight: '800', fontSize: 11 }}>
+                  🪙 Poin
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -2244,8 +2373,24 @@ export default function BambupediaRoom() {
                   borderColor: piTab === 'identity' ? '#A855F7' : '#4A3728',
                 }}
               >
-                <Text style={{ color: piTab === 'identity' ? '#FDE047' : coffee.secondary, fontWeight: '800', fontSize: 12 }}>
-                  📞 Identitas
+                <Text style={{ color: piTab === 'identity' ? '#FDE047' : coffee.secondary, fontWeight: '800', fontSize: 11 }}>
+                  📞 Identitas Ngopi
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => { setPiTab('staking'); setPiStatus(''); loadPiStaking(); }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  alignItems: 'center',
+                  backgroundColor: piTab === 'staking' ? '#7E22CE' : '#261C15',
+                  borderWidth: 1,
+                  borderColor: piTab === 'staking' ? '#A855F7' : '#4A3728',
+                }}
+              >
+                <Text style={{ color: piTab === 'staking' ? '#FDE047' : coffee.secondary, fontWeight: '800', fontSize: 11 }}>
+                  🔒 Staking PI
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -2260,8 +2405,8 @@ export default function BambupediaRoom() {
                   borderColor: piTab === 'history' ? '#A855F7' : '#4A3728',
                 }}
               >
-                <Text style={{ color: piTab === 'history' ? '#FDE047' : coffee.secondary, fontWeight: '800', fontSize: 12 }}>
-                  📜 Riwayat Pi
+                <Text style={{ color: piTab === 'history' ? '#FDE047' : coffee.secondary, fontWeight: '800', fontSize: 11 }}>
+                  📜 Riwayat
                 </Text>
               </TouchableOpacity>
             </View>
@@ -2275,9 +2420,9 @@ export default function BambupediaRoom() {
             {piTab === 'points' ? (
               <>
                 {[
-                  { pi: 1, pts: 1000, label: 'Paket Seduh (1 Test-Pi → 1.000 Poin)' },
-                  { pi: 5, pts: 5500, label: 'Paket Barista (5 Test-Pi → 5.500 Poin)' },
-                  { pi: 10, pts: 12000, label: 'Paket Sultan (10 Test-Pi → 12.000 Poin)' },
+                  { pi: 1, pts: 1000, label: 'Paket Seduh (1 PI → 1.000 Poin)' },
+                  { pi: 5, pts: 5500, label: 'Paket Barista (5 PI → 5.500 Poin)' },
+                  { pi: 10, pts: 12000, label: 'Paket Sultan (10 PI → 12.000 Poin)' },
                 ].map((pkg) => (
                   <TouchableOpacity
                     key={pkg.pi}
@@ -2301,6 +2446,118 @@ export default function BambupediaRoom() {
                   </TouchableOpacity>
                 ))}
               </>
+            ) : piTab === 'staking' ? (
+              <ScrollView style={{ maxHeight: 340, marginBottom: 8 }}>
+                <Text style={{ color: coffee.secondary, fontSize: 11, marginBottom: 8 }}>
+                  Deposit &gt; 10.000 PI sesuai durasi untuk mengaktifkan Nomor Ngopi pilihan Anda:
+                </Text>
+                <View style={{ gap: 6, marginBottom: 10 }}>
+                  {PI_STAKING_TIERS.map((tier) => (
+                    <TouchableOpacity
+                      key={tier.years}
+                      onPress={() => {
+                        setPiStakeYears(tier.years);
+                        setPiStatus('');
+                      }}
+                      style={{
+                        paddingVertical: 8,
+                        paddingHorizontal: 10,
+                        borderRadius: 8,
+                        backgroundColor: piStakeYears === tier.years ? '#4C1D95' : '#120D0A',
+                        borderWidth: 1,
+                        borderColor: piStakeYears === tier.years ? '#A855F7' : '#3A2A1E',
+                      }}
+                    >
+                      <Text style={{ color: piStakeYears === tier.years ? '#FDE047' : coffee.secondary, fontSize: 11, fontWeight: '700' }}>
+                        {tier.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <TextInput
+                  style={{ backgroundColor: '#120D0A', borderWidth: 1, borderColor: '#3A2A1E', borderRadius: 10, padding: 10, color: '#F5ECE2', marginBottom: 8 }}
+                  placeholder="Jumlah Deposit PI (> 10.000, misal: 10001)"
+                  placeholderTextColor={coffee.muted}
+                  value={piStakeAmount}
+                  onChangeText={setPiStakeAmount}
+                  keyboardType="numeric"
+                />
+
+                <TextInput
+                  style={{ backgroundColor: '#120D0A', borderWidth: 1, borderColor: '#3A2A1E', borderRadius: 10, padding: 10, color: '#F5ECE2', marginBottom: 10 }}
+                  placeholder={
+                    (PI_STAKING_TIERS.find((t) => t.years === piStakeYears) || PI_STAKING_TIERS[0]).placeholder
+                  }
+                  placeholderTextColor={coffee.muted}
+                  value={piStakeNumber}
+                  onChangeText={setPiStakeNumber}
+                  keyboardType="number-pad"
+                />
+
+                <TouchableOpacity
+                  disabled={piPaying}
+                  onPress={handlePiStake}
+                  style={{
+                    backgroundColor: '#7E22CE',
+                    borderWidth: 1,
+                    borderColor: '#A855F7',
+                    borderRadius: 10,
+                    paddingVertical: 12,
+                    alignItems: 'center',
+                    marginBottom: 12,
+                  }}
+                >
+                  <Text style={{ color: '#FDE047', fontWeight: '800', fontSize: 13 }}>
+                    {piPaying ? 'Memproses Staking PI...' : 'Cek & Deposit Staking PI'}
+                  </Text>
+                </TouchableOpacity>
+
+                <Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+                  Portofolio Staking PI Anda
+                </Text>
+                {piStakingLoading ? (
+                  <Text style={{ color: coffee.secondary, fontSize: 11, textAlign: 'center', padding: 8 }}>Memuat data staking...</Text>
+                ) : piStakingList.length === 0 ? (
+                  <Text style={{ color: coffee.muted, fontSize: 11, textAlign: 'center', padding: 8 }}>
+                    Belum ada deposit staking PI aktif.
+                  </Text>
+                ) : (
+                  piStakingList.map((pos) => (
+                    <View
+                      key={pos.paymentId}
+                      style={{
+                        backgroundColor: '#120D0A',
+                        borderWidth: 1,
+                        borderColor: '#3A2A1E',
+                        borderRadius: 10,
+                        padding: 10,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <Text style={{ color: '#FDE047', fontWeight: '800', fontSize: 12 }}>
+                          {Number(pos.staked_pi).toLocaleString('id-ID')} PI • {pos.duration_years} Tahun
+                        </Text>
+                        <Text style={{ color: pos.status === 'UNLOCKED' ? '#4ADE80' : '#A855F7', fontSize: 11, fontWeight: '700' }}>
+                          {pos.status === 'UNLOCKED' ? 'Jatuh Tempo' : 'Locked'}
+                        </Text>
+                      </View>
+                      <Text style={{ color: '#F5ECE2', fontSize: 12, marginBottom: 2 }}>
+                        Nomor Ngopi: {pos.desired_number}
+                      </Text>
+                      <Text style={{ color: coffee.muted, fontSize: 10, marginBottom: 4 }}>
+                        Jatuh tempo: {new Date(pos.unlock_at).toLocaleDateString('id-ID')}
+                      </Text>
+                      <TouchableOpacity onPress={() => Linking.openURL(pos.explorer_url)}>
+                        <Text style={{ color: '#38BDF8', fontSize: 11, fontWeight: '700' }}>
+                          🔗 Verifikasi di Pi BlockExplorer →
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))
+                )}
+              </ScrollView>
             ) : piTab === 'history' ? (
               <ScrollView style={{ maxHeight: 260, marginBottom: 8 }}>
                 {piHistoryLoading ? (
@@ -2340,53 +2597,40 @@ export default function BambupediaRoom() {
               </ScrollView>
             ) : (
               <View>
-                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
-                  {[
-                    { key: 'number', label: 'Nomor (5 Pi)' },
-                    { key: 'email', label: 'Email (5 Pi)' },
-                    { key: 'bundle', label: 'Bundling (8 Pi)' },
-                  ].map((m) => (
+                <View style={{ gap: 6, marginBottom: 10 }}>
+                  {PI_IDENTITY_TIERS.map((tier) => (
                     <TouchableOpacity
-                      key={m.key}
-                      onPress={() => setPiIdentityMode(m.key as any)}
+                      key={tier.key}
+                      onPress={() => {
+                        setPiIdentityMode(tier.key);
+                        setPiStatus('');
+                      }}
                       style={{
-                        flex: 1,
-                        paddingVertical: 7,
+                        paddingVertical: 8,
+                        paddingHorizontal: 10,
                         borderRadius: 8,
-                        alignItems: 'center',
-                        backgroundColor: piIdentityMode === m.key ? '#4C1D95' : '#120D0A',
+                        backgroundColor: piIdentityMode === tier.key ? '#4C1D95' : '#120D0A',
                         borderWidth: 1,
-                        borderColor: piIdentityMode === m.key ? '#A855F7' : '#3A2A1E',
+                        borderColor: piIdentityMode === tier.key ? '#A855F7' : '#3A2A1E',
                       }}
                     >
-                      <Text style={{ color: piIdentityMode === m.key ? '#FDE047' : coffee.secondary, fontSize: 11, fontWeight: '700' }}>
-                        {m.label}
+                      <Text style={{ color: piIdentityMode === tier.key ? '#FDE047' : coffee.secondary, fontSize: 12, fontWeight: '700' }}>
+                        {tier.label}
                       </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
 
-                {(piIdentityMode === 'number' || piIdentityMode === 'bundle') && (
-                  <TextInput
-                    style={{ backgroundColor: '#120D0A', borderWidth: 1, borderColor: '#3A2A1E', borderRadius: 10, padding: 10, color: '#F5ECE2', marginBottom: 10 }}
-                    placeholder="Nomor Cantik pilihan (misal: 8888 / 081234)"
-                    placeholderTextColor={coffee.muted}
-                    value={piDesiredNumber}
-                    onChangeText={setPiDesiredNumber}
-                    keyboardType="number-pad"
-                  />
-                )}
-
-                {(piIdentityMode === 'email' || piIdentityMode === 'bundle') && (
-                  <TextInput
-                    style={{ backgroundColor: '#120D0A', borderWidth: 1, borderColor: '#3A2A1E', borderRadius: 10, padding: 10, color: '#F5ECE2', marginBottom: 10 }}
-                    placeholder="Nama Email pilihan (tanpa @ngopi.top, misal: sultan)"
-                    placeholderTextColor={coffee.muted}
-                    value={piDesiredEmail}
-                    onChangeText={setPiDesiredEmail}
-                    autoCapitalize="none"
-                  />
-                )}
+                <TextInput
+                  style={{ backgroundColor: '#120D0A', borderWidth: 1, borderColor: '#3A2A1E', borderRadius: 10, padding: 10, color: '#F5ECE2', marginBottom: 10 }}
+                  placeholder={
+                    (PI_IDENTITY_TIERS.find((t) => t.key === piIdentityMode) || PI_IDENTITY_TIERS[0]).placeholder
+                  }
+                  placeholderTextColor={coffee.muted}
+                  value={piDesiredNumber}
+                  onChangeText={setPiDesiredNumber}
+                  keyboardType="number-pad"
+                />
 
                 <TouchableOpacity
                   disabled={piPaying}
@@ -2404,7 +2648,7 @@ export default function BambupediaRoom() {
                   <Text style={{ color: '#FDE047', fontWeight: '800', fontSize: 13 }}>
                     {piPaying
                       ? 'Memproses Pembayaran Pi...'
-                      : `Cek & Beli dengan ${piIdentityMode === 'bundle' ? '8' : '5'} Test-Pi`}
+                      : 'Cek & Beli dengan PI'}
                   </Text>
                 </TouchableOpacity>
               </View>

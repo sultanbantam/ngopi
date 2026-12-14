@@ -10,6 +10,7 @@ import { PointsManager } from '../utils/pointsManager';
 import { centralPointsService } from '../services/centralPoints.service';
 import { prisma } from '../utils/prisma';
 import { pushNotificationService } from '../services/pushNotification.service';
+import { claimDailyCheckinAtomic, getCheckinStatus } from '../services/ngopinomic/dailyCheckin.service';
 
 const router = Router();
 
@@ -32,13 +33,26 @@ router.get('/points/me', async (req: Request, res: Response) => {
       res.status(401).json({ error: 'Unauthorized: User ID required' });
       return;
     }
-    const pgBalance = await centralPointsService.getBalance(userId);
+    const [pgBalance, checkinStatus] = await Promise.all([
+      centralPointsService.getBalance(userId),
+      getCheckinStatus(prisma, userId),
+    ]);
     PointsManager.setPoints(userId, pgBalance, true, true);
     if (username) PointsManager.setPoints(username, pgBalance, true, true);
     const up = pointsEconomyService.getOrCreateUserPoints(userId);
     up.balance = pgBalance;
+    up.streak_days = checkinStatus.streak;
     const sub = pointsEconomyService.getSubscription(userId);
-    res.json({ success: true, points: { ...up, balance: pgBalance }, subscription: sub });
+    res.json({
+      success: true,
+      points: {
+        ...up,
+        balance: pgBalance,
+        streak_days: checkinStatus.streak,
+        checked_in_today: checkinStatus.checkedInToday,
+      },
+      subscription: sub,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Internal server error' });
   }
@@ -59,16 +73,42 @@ router.get('/points/transactions', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/bmc/points/streak/claim — Claim daily login streak bonus (+5 * streak)
-router.post('/points/streak/claim', (req: Request, res: Response) => {
+// POST /api/bmc/points/streak/claim — Unified with daily check-in (PostgreSQL authoritative, 1x per Jakarta day)
+router.post('/points/streak/claim', async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user?.id || req.body.user_id;
+    const username = (req as any).user?.username;
     if (!userId) {
       res.status(401).json({ error: 'Unauthorized: User ID required' });
       return;
     }
-    const result = pointsEconomyService.claimDailyStreak(userId);
-    res.json({ success: true, ...result });
+
+    const claimRes = await claimDailyCheckinAtomic(prisma, userId);
+    if (!claimRes.awarded) {
+      res.json({
+        success: false,
+        awarded: false,
+        idempotent: true,
+        checkedInToday: true,
+        streak: claimRes.streak,
+        pointsAdded: 0,
+        newBalance: claimRes.newBalance,
+        message: 'Check-in / klaim streak harian sudah diklaim hari ini (WIB).',
+      });
+      return;
+    }
+
+    PointsManager.setPoints(userId, claimRes.newBalance, true, true);
+    if (username) PointsManager.setPoints(username, claimRes.newBalance, true, true);
+
+    res.json({
+      success: true,
+      awarded: true,
+      streak: claimRes.streak,
+      pointsAdded: claimRes.pointsAdded,
+      newBalance: claimRes.newBalance,
+      message: claimRes.message || `Check-in & streak hari ke-${claimRes.streak} berhasil (+${claimRes.pointsAdded} Poin Ngopi).`,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Internal server error' });
   }

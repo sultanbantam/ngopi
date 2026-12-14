@@ -66,7 +66,13 @@ export default function NgopinomicDashboardScreen() {
   }, [loadAll]);
 
   const handleDailyCheckin = async () => {
-    if (checkinInFlightRef.current || busyAction === 'checkin' || dashboard?.my_points?.checked_in_today) {
+    if (checkinInFlightRef.current || busyAction === 'checkin') {
+      return;
+    }
+    if (dashboard?.my_points?.checked_in_today) {
+      const msg = 'Check-in / klaim streak harian sudah diklaim hari ini (WIB).';
+      setStatusMessage(msg);
+      Alert.alert('Info', msg);
       return;
     }
     checkinInFlightRef.current = true;
