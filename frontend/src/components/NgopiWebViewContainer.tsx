@@ -264,6 +264,9 @@ export default function NgopiWebViewContainer() {
       if (!safeRoute) return;
       const target = `${WEB_APP_URL}${safeRoute}`;
       if (!isWebReadyRef.current) {
+        if (safeRoute.startsWith('/call/')) {
+          setCurrentUrl(target);
+        }
         pendingNotificationRouteRef.current = target;
         return;
       }
@@ -470,7 +473,12 @@ export default function NgopiWebViewContainer() {
           const pendingTarget = pendingNotificationRouteRef.current;
           pendingNotificationRouteRef.current = null;
           setCurrentUrl(pendingTarget);
-          webViewRef.current?.injectJavaScript(`window.location.href = ${JSON.stringify(pendingTarget)}; true;`);
+          webViewRef.current?.injectJavaScript(`
+            if (window.location.href !== ${JSON.stringify(pendingTarget)}) {
+              window.location.href = ${JSON.stringify(pendingTarget)};
+            }
+            true;
+          `);
         }
       } else if (data.type === 'NGOPI_AUTH_SESSION' && typeof data.token === 'string' && data.token) {
         const jwtToken = data.token;

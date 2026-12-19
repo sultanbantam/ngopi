@@ -628,11 +628,11 @@ export default function CallScreen() {
     startWebRtcRef.current = initCall;
 
     const start = async () => {
-      await attachSignalingListeners();
       if (caller || hasInitialSignal) {
+        await attachSignalingListeners();
         await initCall();
       } else {
-        await recoverIncomingCall();
+        await Promise.all([recoverIncomingCall(), attachSignalingListeners()]);
       }
     };
     start();
