@@ -6,8 +6,8 @@ import { prisma } from '../utils/prisma';
 import { normalizeRole } from '../middleware/rbac.middleware';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecret_fallback';
-const ACCESS_TOKEN_TTL = (process.env.ACCESS_TOKEN_TTL || '30d') as StringValue;
-const REFRESH_TOKEN_DAYS = Number(process.env.REFRESH_TOKEN_DAYS || 30);
+const ACCESS_TOKEN_TTL = (process.env.ACCESS_TOKEN_TTL || '365d') as StringValue;
+const REFRESH_TOKEN_DAYS = Number(process.env.REFRESH_TOKEN_DAYS || 3650);
 const isProduction = process.env.NODE_ENV === 'production';
 
 type TokenUser = {
