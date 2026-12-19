@@ -82,6 +82,16 @@
   "rewrites": [
     {
       "source": "/validation-key.txt",
+      "has": [
+        {
+          "type": "host",
+          "value": "staging.ngopi.top"
+        }
+      ],
+      "destination": "/validation-key-staging.txt"
+    },
+    {
+      "source": "/validation-key.txt",
       "destination": "/validation-key.txt"
     },
     {
